@@ -247,12 +247,12 @@ export function QueueToolbar({
               variant="ghost"
               size="sm"
               onClick={onClearAll}
-              disabled={isConverting || counts.all === 0}
-              aria-label="Clear all files from queue"
+              disabled={counts.all === 0}
+              aria-label="Clear All"
               className="text-muted-foreground hover:text-destructive"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Clear</span>
+              <span className="hidden sm:inline">Clear All</span>
             </Button>
           )}
         </div>

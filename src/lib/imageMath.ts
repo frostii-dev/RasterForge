@@ -171,7 +171,7 @@ export function buildOutputFilename(
 }
 
 export function sanitizeZipFilename(raw: string): string {
-  const fallback = `rasterpress-converted-${new Date().toISOString().slice(0, 10)}.zip`;
+  const fallback = `rasterforge-converted-${new Date().toISOString().slice(0, 10)}.zip`;
   const trimmed = raw.trim();
   if (!trimmed) return fallback;
   const withoutExt = trimmed.replace(/\.zip$/i, '');

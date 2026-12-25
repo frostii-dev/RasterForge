@@ -74,7 +74,7 @@ test('buildOutputFilename replaces extension and appends prefix/suffix once', ()
 test('sanitizeZipFilename normalizes extension and strips unsafe chars', () => {
   assert.equal(sanitizeZipFilename('campaign:2026'), 'campaign_2026.zip');
   assert.equal(sanitizeZipFilename('assets.ZIP'), 'assets.zip');
-  assert.match(sanitizeZipFilename('   '), /^rasterpress-converted-\d{4}-\d{2}-\d{2}\.zip$/);
+  assert.match(sanitizeZipFilename('   '), /^rasterforge-converted-\d{4}-\d{2}-\d{2}\.zip$/);
 });
 
 test('deduplicateFilenames prevents ZIP collisions including nested folder paths', () => {

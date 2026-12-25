@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Guidance for AI coding agents and maintainers working on **RasterPress**.
+Guidance for AI coding agents and maintainers working on **Raster Forge**.
 
 ## 1. Project Overview
 
-**RasterPress** is a 100% browser-only, offline-capable PWA batch image converter powered by **ImageMagick WebAssembly** (`@imagemagick/magick-wasm`). No backend server, native ImageMagick installation, or external conversion API is used.
+**Raster Forge** is a 100% browser-only, offline-capable PWA batch image converter powered by **ImageMagick WebAssembly** (`@imagemagick/magick-wasm`). No backend server, native ImageMagick installation, or external conversion API is used.
 
 **Core capabilities**
 - Multi-file drag-and-drop, recursive folder import (preserving subfolder structure), clipboard paste (`Ctrl`/`Cmd+V`), and built-in sample batch.
@@ -40,7 +40,7 @@ npm run dev
 npm run lint
 
 # Run pure logic unit tests (Node built-in test runner)
-npx tsx --test src/lib/imageMath.test.ts
+npx tsx --test src/lib/fileIntake.test.ts src/lib/imageMath.test.ts src/lib/resizePresets.test.ts
 
 # Build static production bundle into dist/
 npm run build
@@ -60,16 +60,19 @@ npm run clean
 
 ```text
 /
-├── index.html                  # Document shell, meta/OG tags, pre-paint dark theme script
+├── .github/
+│   └── workflows/
+│       └── deploy.yml          # GitHub Actions Pages build & deploy workflow
+├── index.html                  # Document shell, %BASE_URL% icons, pre-paint dark theme script
 ├── metadata.json               # App name/description metadata
-├── vite.config.ts              # React, Tailwind v4, VitePWA/Workbox, asset copy plugin, ES workers
+├── vite.config.ts              # Base resolution, React, Tailwind v4, VitePWA, 404/.nojekyll hook
 ├── tsconfig.json               # ES2022 + bundler resolution + @/* path alias
-├── public/                     # Static PWA icons (icon.svg, apple-touch-icon, pwa-*.png)
+├── public/                     # Static PWA icons & .nojekyll
 └── src/
     ├── main.tsx                # React root bootstrap
     ├── index.css               # Tailwind v4 @import, theme tokens, keyframes, checkerboard
     ├── App.tsx                 # Top-level shell, view routing, drag/drop, paste, shortcuts
-    ├── assets/images/          # Bundled sample images (copied to dist/src/assets on build)
+    ├── assets/images/          # Bundled sample images (imported statically + copied to dist/)
     ├── components/
     │   ├── TopBar.tsx          # Header, nav (Queue/Formats/Engine), theme/shortcuts/import
     │   ├── OfflineBanner.tsx   # Offline network indicator banner
@@ -77,6 +80,7 @@ npm run clean
     │   ├── DropZone.tsx        # Empty-queue import hero, format chips, WASM init progress
     │   ├── QueueToolbar.tsx    # Select all, search, status tabs, batch export/clear actions
     │   ├── QueueRow.tsx        # Row checkbox, thumbnail, inline rename, metrics, actions
+    │   ├── ClearQueueDialog.tsx# Confirmation modal before clearing queued images
     │   ├── SettingsPanel.tsx   # Presets, format, quality, resize, ICC, workers, memory limit
     │   ├── ResizePresetSection.tsx # Categorized searchable resize presets, DPI & fit/fill/pad/stretch
     │   ├── CompareModal.tsx    # Centered single preview & before/after split slider dialog
@@ -87,7 +91,7 @@ npm run clean
     ├── hooks/
     │   ├── useImageQueue.ts    # Queue lifecycle, inspection, parallel pool, export, URL cleanup
     │   ├── usePresetsAndSettings.ts # Settings & custom presets persisted in localStorage
-    │   ├── useTheme.ts         # dark/light class toggle persisted in rasterpress-theme
+    │   ├── useTheme.ts         # dark/light class toggle persisted in rasterforge-theme (fallback rasterpress-theme)
     │   ├── useOnlineStatus.ts  # navigator.onLine listener
     │   └── usePWAInstall.ts    # beforeinstallprompt handling
     ├── lib/
@@ -96,7 +100,8 @@ npm run clean
     │   ├── resizePresets.ts    # Centralized print/photo/screen/social presets & DPI/fit math
     │   ├── resizePresets.test.ts # node:test unit tests for resizePresets.ts
     │   ├── formatCatalog.ts    # Curated format metadata mapped to ImageMagick coder codes
-    │   ├── fileIntake.ts       # Recursive folder drop, webkitdirectory, clipboard intake
+    │   ├── fileIntake.ts       # Recursive folder drop, webkitdirectory, clipboard, self-drag guards
+    │   ├── fileIntake.test.ts  # node:test unit tests for fileIntake.ts
     │   └── utils.ts            # cn() helper (clsx + tailwind-merge)
     ├── services/
     │   ├── magickClient.ts     # Worker pool manager (1–4 workers), progress, abort, OOM reset
@@ -111,9 +116,9 @@ npm run clean
 **State management**
 - Pure React hooks + refs (`useImageQueue`, `usePresetsAndSettings`, `useTheme`) — no Redux/Zustand/external store.
 - Persisted `localStorage` keys:
-  - `rasterpress-theme` (`'dark' | 'light'`, defaults to `'dark'`)
-  - `rasterpress-settings-v1` (current `ConversionSettings`, including `parallelWorkers` and `memoryLimitMb`)
-  - `rasterpress-presets-v1` (user-saved `ConversionPreset[]`)
+  - `rasterforge-theme` (`'dark' | 'light'`, defaults to `'dark'`, fallback `rasterpress-theme`)
+  - `rasterforge-settings-v1` (current `ConversionSettings`, including `parallelWorkers` and `memoryLimitMb`, fallback `rasterpress-settings-v1`)
+  - `rasterforge-presets-v1` (user-saved `ConversionPreset[]`, fallback `rasterpress-presets-v1`)
 - All `blob:` object URLs created for previews and conversion outputs are tracked and revoked on item removal, clear, re-conversion, or unmount.
 
 ## 4. ImageMagick WebAssembly
@@ -122,7 +127,7 @@ npm run clean
   - Installed via `@imagemagick/magick-wasm` (`^0.0.47`).
   - `src/workers/magick.worker.ts` imports the binary URL via Vite: `import wasmUrl from '@imagemagick/magick-wasm/magick.wasm?url';`.
   - `vite.config.ts` excludes `@imagemagick/magick-wasm` from `optimizeDeps` so the `.wasm` URL resolves cleanly in dev and production.
-  - Production builds emit the hashed binary to `dist/assets/magick-*.wasm` (~15 MB), which Workbox precaches (`maximumFileSizeToCacheInBytes: 25 * 1024 * 1024`) and serves with `CacheFirst` runtime caching (`rasterpress-wasm-cache`).
+  - Production builds emit the hashed binary to `dist/assets/magick-*.wasm` (~15 MB), which Workbox precaches (`maximumFileSizeToCacheInBytes: 25 * 1024 * 1024`) and serves with `CacheFirst` runtime caching (`rasterforge-wasm-cache`).
 - **Initialization**:
   - `App.tsx` calls `fetchEngineInfo()` on mount, which lazily spawns the primary ES module worker (`type: 'module'`).
   - `fetchWasmWithProgress()` streams the `.wasm` response using `ReadableStream` to emit `initProgress` percentages, then calls `initializeImageMagick(wasmBytes)`, applies `ResourceLimits`, and builds `EngineInfo` from live `Magick.imageMagickVersion`, `Magick.delegates`, `Magick.features`, and `Magick.supportedFormats`.
@@ -156,8 +161,8 @@ npm run clean
   - Keep imports aligned with existing convention (`@/` alias in `ui/*` or relative imports inside feature modules).
   - **Tailwind v4 `translate` caveat**: Tailwind v4 compiles `translate-x-[-50%] translate-y-[-50%]` to the standalone CSS `translate` property. Do **not** include `translate3d(-50%, -50%, 0)` in `@keyframes` attached to elements that use Tailwind translate utilities (it composes and double-offsets the element).
 - **Animations & transitions**:
-  - Subtle, GPU-composited utilities in `src/index.css`: `.rp-view-enter`, `.rp-fade-in`, `.rp-nav-indicator`, `.rp-overlay[data-state]`, `.rp-dialog[data-state]`, `.rp-sheet[data-state]`, `.rp-popover[data-state]`.
-  - All animations respect `@media (prefers-reduced-motion: reduce)`.
+  - Minimal, unobtrusive GPU-composited utilities in `src/index.css`: `.rp-view-enter` (clean 120ms fade without sliding or scaling), `.rp-fade-in` (120ms fade), `.rp-nav-indicator` (120ms fade), and Radix overlay/dialog/sheet/popover states.
+  - All animations respect `@media (prefers-reduced-motion: reduce)` (instant 0.01ms).
 - **Preview modal alignment (`CompareModal.tsx`)**:
   - `DialogContent` uses `h-[min(86dvh,780px)] max-h-[90dvh] flex flex-col gap-4 overflow-hidden` with `shrink-0` header and footer and a `relative flex-1 min-h-0` stage.
   - Both single previews and split-comparison layers sit inside `absolute inset-0 flex items-center justify-center p-2 sm:p-3`, with `img.block.max-h-full.max-w-full.w-auto.h-auto.object-contain` so aspect ratio and centering hold for portrait, landscape, square, and oversized images on every viewport.
@@ -167,14 +172,20 @@ npm run clean
 ## 6. Deployment
 
 **Static hosting & GitHub Pages**
-- `npm run build` produces a fully static site in `dist/` containing `index.html`, `manifest.webmanifest`, `sw.js`, `workbox-*.js`, `public/` icons, `dist/assets/` (including `magick-*.wasm` and `magick.worker-*.js`), and `dist/src/assets/images/` (copied by the `copy-unbundled-src-assets` Vite plugin).
-- **Current base-path configuration**: `vite.config.ts` does not currently set a custom `base` (defaults to `/`), and root-relative `/` paths are used in:
-  - `index.html` (`/icon.svg`, `/apple-touch-icon.png`)
-  - `vite.config.ts` PWA manifest (`id`, `start_url`, `scope`, icon `src`)
-  - `src/hooks/useImageQueue.ts` (`SAMPLE_ASSETS` URLs `/src/assets/images/...`)
-- For **root-domain hosting** (e.g., `https://<user>.github.io/` or a custom domain), `dist/` works directly as built.
-- For **GitHub Pages project subpath hosting** (e.g., `https://<user>.github.io/<repo>/`), update `base` in `vite.config.ts` (e.g., via `process.env.VITE_BASE_PATH ?? '/'`), align the manifest URLs / `index.html` icon paths / `SAMPLE_ASSETS` URLs with `import.meta.env.BASE_URL`, and rebuild so assets, workers, and the service worker resolve under the subpath.
-- **GitHub Actions**: No `.github/workflows/` file is committed yet. If adding one later, run `npm ci`, `npm run lint`, `npx tsx --test src/lib/imageMath.test.ts`, `npm run build`, and deploy `./dist` with `actions/upload-pages-artifact` + `actions/deploy-pages`.
+- `bun run build` (or `npm run build`) produces a fully static site in `dist/` containing `index.html`, `404.html` (SPA fallback copy of `index.html`), `.nojekyll`, `manifest.webmanifest`, `sw.js`, `workbox-*.js`, `public/` icons, `dist/assets/` (including `magick-*.wasm`, `magick.worker-*.js`, and hashed sample images), and `dist/src/assets/images/`.
+- **Base-path configuration**: `vite.config.ts` resolves `base` automatically via `normalizeBasePath()`:
+  - Uses `process.env.VITE_BASE_PATH` when set (e.g., `VITE_BASE_PATH=/<repo>/ bun run build`).
+  - Otherwise inspects `process.env.GITHUB_REPOSITORY` (`/` for `<owner>.github.io` user/org sites, or `/<repo>/` for project Pages).
+  - Defaults to `/` for local builds and root-domain hosting.
+- **Subpath-safe assets**:
+  - `index.html` references `%BASE_URL%icon.svg` and `%BASE_URL%apple-touch-icon.png`.
+  - `vite.config.ts` aligns `VitePWA` manifest `id`, `start_url`, `scope`, and `icons` with `base`.
+  - `src/hooks/useImageQueue.ts` imports `SAMPLE_ASSETS` statically so Vite bundles them under `${base}assets/`.
+  - `src/workers/magick.worker.ts` resolves `magick.wasm` via `new URL(wasmUrl, import.meta.url).href`.
+- **GitHub Actions (`.github/workflows/deploy.yml`)**:
+  - Triggers automatically on pushes to `main` and manually via `workflow_dispatch`.
+  - Uses `oven-sh/setup-bun@v2` + `bun install --frozen-lockfile` (matching `bun.lock`), runs `bun run lint` and `bun x tsx --test src/lib/fileIntake.test.ts src/lib/imageMath.test.ts src/lib/resizePresets.test.ts`, resolves `VITE_BASE_PATH` from `actions/configure-pages@v5`, builds `dist/`, uploads with `actions/upload-pages-artifact@v3`, and deploys with `actions/deploy-pages@v4`.
+- **Manual GitHub setup**: In `github.com/<owner>/<repo>`, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions** before pushing `main`.
 - **Note**: File System Access API (`showDirectoryPicker`) requires a secure context (`https://` or `localhost`) and may be blocked inside cross-origin iframes (the app falls back to guiding users toward Download ZIP).
 
 ## 7. Development Guidelines

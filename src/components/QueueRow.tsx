@@ -141,9 +141,11 @@ export function QueueRow({
             <img
               src={item.previewUrl}
               alt={item.originalName}
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
               referrerPolicy="no-referrer"
               onError={() => setThumbFailed(true)}
-              className="rp-fade-in h-full w-full object-cover"
+              className="rp-fade-in h-full w-full object-cover select-none"
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center bg-muted text-muted-foreground">

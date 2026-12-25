@@ -5,8 +5,23 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function normalizeBasePath(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
 export default defineConfig(() => {
+  // Support GitHub Pages project subpaths (/repo/), user/org sites (/), or explicit VITE_BASE_PATH
+  const explicitBase = normalizeBasePath(process.env.VITE_BASE_PATH);
+  const [owner = '', repoName = ''] = (process.env.GITHUB_REPOSITORY ?? '').split('/');
+  const isUserSite = Boolean(owner && repoName && repoName.toLowerCase() === `${owner.toLowerCase()}.github.io`);
+  const base = explicitBase ?? (repoName && !isUserSite ? `/${repoName}/` : '/');
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -20,31 +35,31 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
-          name: 'RasterPress',
-          short_name: 'RasterPress',
+          id: base,
+          name: 'Raster Forge',
+          short_name: 'Raster Forge',
           description:
             'Offline-capable batch image converter powered by ImageMagick WebAssembly directly in your browser.',
           theme_color: '#09090b',
           background_color: '#09090b',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: base,
+          scope: base,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${base}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${base}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${base}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -60,7 +75,7 @@ export default defineConfig(() => {
               urlPattern: /\.wasm(\?.*)?$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'rasterpress-wasm-cache',
+                cacheName: 'rasterforge-wasm-cache',
                 expiration: {
                   maxEntries: 4,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
@@ -105,21 +120,35 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Ensures production builds include unbundled src/assets, 404.html SPA fallback, and .nojekyll for GitHub Pages
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'github-pages-assets-and-fallback',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          if (!fs.existsSync(distDir)) return;
+
+          // 1. Copies src/assets into dist/ so root-relative URLs still resolve
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
+          if (fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+
+          // 2. Generate 404.html from index.html for direct subpath navigation and refreshes on GitHub Pages
+          const indexPath = path.resolve(distDir, 'index.html');
+          const notFoundPath = path.resolve(distDir, '404.html');
+          if (fs.existsSync(indexPath)) {
+            fs.copyFileSync(indexPath, notFoundPath);
+          }
+
+          // 3. Ensure .nojekyll is present so GitHub Pages does not ignore underscore or special files
+          const noJekyllPath = path.resolve(distDir, '.nojekyll');
+          if (!fs.existsSync(noJekyllPath)) {
+            fs.writeFileSync(noJekyllPath, '');
           }
         },
       },
@@ -137,7 +166,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

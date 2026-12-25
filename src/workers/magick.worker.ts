@@ -287,7 +287,8 @@ async function fetchWasmWithProgress(): Promise<Uint8Array> {
     message: 'Fetching ImageMagick WebAssembly module…',
   });
 
-  const response = await fetch(wasmUrl);
+  const resolvedWasmUrl = new URL(wasmUrl, import.meta.url).href;
+  const response = await fetch(resolvedWasmUrl);
   if (!response.ok) {
     throw new Error(`Failed to download ImageMagick WASM module (HTTP ${response.status}).`);
   }

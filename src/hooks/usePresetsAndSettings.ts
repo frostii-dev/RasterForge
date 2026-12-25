@@ -14,13 +14,15 @@ const VALID_RESIZE_CATEGORIES = new Set<ResizeCategory>(['print', 'photo', 'scre
 const VALID_RESIZE_ORIENTATIONS = new Set<ResizeOrientation>(['portrait', 'landscape']);
 const VALID_RESIZE_FIT_MODES = new Set<ResizeFitMode>(['fit', 'fill', 'pad', 'stretch']);
 
-const SETTINGS_KEY = 'rasterpress-settings-v1';
-const PRESETS_KEY = 'rasterpress-presets-v1';
+const SETTINGS_KEY = 'rasterforge-settings-v1';
+const LEGACY_SETTINGS_KEY = 'rasterpress-settings-v1';
+const PRESETS_KEY = 'rasterforge-presets-v1';
+const LEGACY_PRESETS_KEY = 'rasterpress-presets-v1';
 
 function loadPersistedSettings(): ConversionSettings {
   if (typeof window === 'undefined') return DEFAULT_CONVERSION_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    const raw = window.localStorage.getItem(SETTINGS_KEY) ?? window.localStorage.getItem(LEGACY_SETTINGS_KEY);
     if (!raw) return DEFAULT_CONVERSION_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<ConversionSettings>;
     if (!parsed || typeof parsed !== 'object') return DEFAULT_CONVERSION_SETTINGS;
@@ -103,7 +105,7 @@ function loadPersistedSettings(): ConversionSettings {
 function loadCustomPresets(): ConversionPreset[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(PRESETS_KEY);
+    const raw = window.localStorage.getItem(PRESETS_KEY) ?? window.localStorage.getItem(LEGACY_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];

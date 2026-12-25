@@ -29,7 +29,22 @@ export function CompareModal({ item, onClose, onDownload }: CompareModalProps) {
 
   return (
     <Dialog open={Boolean(item)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl h-[min(86dvh,780px)] max-h-[90dvh] flex flex-col gap-4 overflow-hidden p-4 sm:p-6">
+      <DialogContent
+        onDragEnter={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'none';
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        className="max-w-4xl h-[min(86dvh,780px)] max-h-[90dvh] flex flex-col gap-4 overflow-hidden p-4 sm:p-6"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle className="truncate">{item.result?.filename ?? item.originalName}</DialogTitle>
           <DialogDescription>
@@ -53,7 +68,9 @@ export function CompareModal({ item, onClose, onDownload }: CompareModalProps) {
                 <img
                   src={item.result!.url!}
                   alt={`Converted ${item.result!.filename}`}
-                  className="block max-h-full max-w-full w-auto h-auto object-contain"
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
+                  className="block max-h-full max-w-full w-auto h-auto object-contain select-none"
                 />
               </div>
 
@@ -65,7 +82,9 @@ export function CompareModal({ item, onClose, onDownload }: CompareModalProps) {
                 <img
                   src={item.previewUrl!}
                   alt={`Original ${item.originalName}`}
-                  className="block max-h-full max-w-full w-auto h-auto object-contain"
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
+                  className="block max-h-full max-w-full w-auto h-auto object-contain select-none"
                 />
               </div>
 
@@ -106,7 +125,9 @@ export function CompareModal({ item, onClose, onDownload }: CompareModalProps) {
               <img
                 src={item.previewUrl}
                 alt={item.originalName}
-                className="block max-h-full max-w-full w-auto h-auto object-contain"
+                draggable={false}
+                onDragStart={(e) => e.preventDefault()}
+                className="block max-h-full max-w-full w-auto h-auto object-contain select-none"
               />
             </div>
           ) : (

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Copy, RefreshCw, XCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Separator } from './ui/separator';
 import type { EngineInfo } from '../types/image';
@@ -11,16 +10,6 @@ interface EngineViewProps {
   loading: boolean;
   onRefresh: () => void;
 }
-
-const LOCAL_COMMANDS = `# Install dependencies (ImageMagick WASM is bundled automatically)
-npm install
-
-# Start development server (pure static browser app on port 3000)
-npm run dev
-
-# Build static production bundle (no backend server required)
-npm run build
-npm run preview`;
 
 export function EngineView({ engine, loading, onRefresh }: EngineViewProps) {
   const [wasmCached, setWasmCached] = useState<boolean | null>(null);
@@ -53,14 +42,7 @@ export function EngineView({ engine, loading, onRefresh }: EngineViewProps) {
     };
   }, [engine]);
 
-  const copyText = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(`Copied ${label}`);
-    } catch {
-      toast.error('Clipboard permission unavailable.');
-    }
-  };
+
 
   return (
     <main className="flex-1 overflow-y-auto subtle-scroll p-4 sm:p-8">
@@ -71,7 +53,7 @@ export function EngineView({ engine, loading, onRefresh }: EngineViewProps) {
               Processing engine
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              RasterPress runs ImageMagick compiled to WebAssembly entirely inside a dedicated browser Web Worker. No files are uploaded and no server or native installation is required.
+              Raster Forge runs ImageMagick compiled to WebAssembly entirely inside a dedicated browser Web Worker. No files are uploaded and no server or native installation is required.
             </p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={loading}>
@@ -193,33 +175,7 @@ export function EngineView({ engine, loading, onRefresh }: EngineViewProps) {
           </ul>
         </section>
 
-        <Separator />
 
-        {/* Local Hosting Instructions */}
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Run locally</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              No system ImageMagick binary or backend server is needed. Run the static Vite app directly in any modern browser.
-            </p>
-          </div>
-
-          <div className="relative rounded-lg border border-border bg-card">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="absolute right-2 top-2 h-7 text-xs"
-              onClick={() => copyText(LOCAL_COMMANDS, 'startup commands')}
-            >
-              <Copy className="h-3 w-3" />
-              Copy
-            </Button>
-            <pre className="overflow-x-auto p-4 pr-20 font-mono text-xs leading-relaxed text-foreground">
-              <code>{LOCAL_COMMANDS}</code>
-            </pre>
-          </div>
-        </section>
       </div>
     </main>
   );

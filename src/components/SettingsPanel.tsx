@@ -541,7 +541,7 @@ export function SettingsPanel({
               id="zip-filename"
               value={settings.zipFilename}
               onChange={(e) => onChange({ zipFilename: e.target.value })}
-              placeholder="rasterpress-converted.zip"
+              placeholder="rasterforge-converted.zip"
               className="h-8 text-xs"
             />
           </div>
@@ -642,7 +642,7 @@ export function SettingsPanel({
                   {memoryRisk?.exceedsLimit
                     ? `Largest queued image may need ~${formatBytes(memoryRisk.estimatedBytes)}, exceeding your ${settings.memoryLimitMb} MB budget. Raise the limit or resize to avoid out-of-memory errors.`
                     : parallelMemoryRisk?.exceedsLimit
-                      ? `Running ${settings.parallelWorkers} workers concurrently may exceed ${settings.memoryLimitMb} MB. RasterPress will throttle concurrency automatically if needed.`
+                      ? `Running ${settings.parallelWorkers} workers concurrently may exceed ${settings.memoryLimitMb} MB. Raster Forge will throttle concurrency automatically if needed.`
                       : `Largest queued image is estimated at ~${formatBytes(memoryRisk?.estimatedBytes ?? 0)}, nearing your ${settings.memoryLimitMb} MB budget.`}
                 </span>
               </div>

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   Crop,
   Expand,
@@ -239,6 +240,8 @@ export function ResizePresetSection({
     onChange({
       resizeMode: 'none',
       resizePresetId: null,
+      width: null,
+      height: null,
     });
   };
 
@@ -294,7 +297,7 @@ export function ResizePresetSection({
         <div className="flex items-center gap-2">
           <h2 className="text-xs font-semibold text-foreground">Resize</h2>
           {!isActive && (
-            <span className="text-[11px] text-muted-foreground">Original</span>
+            <span className="font-mono text-[11px] text-primary tabular-nums">Original</span>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -308,21 +311,34 @@ export function ResizePresetSection({
               type="button"
               onClick={handleResetOriginal}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title="Keep original dimensions"
+              title="Reset to original dimensions"
             >
               <RotateCcw className="h-3 w-3" />
-              Original
+              Reset to Original
             </button>
           )}
         </div>
       </div>
 
-      {/* Category selector */}
+      {/* Resize mode & category selector */}
       <div
         className="flex flex-wrap gap-1"
         role="group"
-        aria-label="Resize preset category"
+        aria-label="Resize mode and preset category"
       >
+        <button
+          type="button"
+          onClick={handleResetOriginal}
+          aria-pressed={!isActive}
+          className={cn(
+            'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            !isActive
+              ? 'border-primary bg-accent text-accent-foreground font-semibold shadow-xs'
+              : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+          )}
+        >
+          Original
+        </button>
         {RESIZE_CATEGORIES.map((cat) => {
           const selected = isActive && activeCategory === cat.id;
           return (
@@ -334,7 +350,7 @@ export function ResizePresetSection({
               className={cn(
                 'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 selected
-                  ? 'border-primary bg-accent text-accent-foreground'
+                  ? 'border-primary bg-accent text-accent-foreground font-semibold shadow-xs'
                   : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
               )}
             >
@@ -343,6 +359,15 @@ export function ResizePresetSection({
           );
         })}
       </div>
+
+      {!isActive && (
+        <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-2 rp-fade-in">
+          <Check className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span>
+            Original image dimensions are preserved. No resizing, cropping, or scaling is applied.
+          </span>
+        </div>
+      )}
 
       {isActive && activeCategory !== 'custom' && (
         <div className="space-y-2.5 rp-fade-in">

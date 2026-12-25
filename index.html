@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RasterPress — Batch Image Converter</title>
+    <title>Raster Forge — Batch Image Converter</title>
     <meta
       name="description"
       content="Batch image conversion, resizing, and compression powered by ImageMagick WebAssembly directly in your browser with dynamic format detection and ZIP export."
     />
-    <meta property="og:title" content="RasterPress — Batch Image Converter" />
+    <meta property="og:title" content="Raster Forge — Batch Image Converter" />
     <meta
       property="og:description"
       content="Batch image conversion, resizing, and compression powered by ImageMagick WebAssembly directly in your browser with dynamic format detection and ZIP export."
@@ -19,9 +19,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="RasterPress" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Raster Forge" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon.svg" />
+    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -31,7 +31,7 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('rasterpress-theme');
+          var saved = localStorage.getItem('rasterforge-theme') || localStorage.getItem('rasterpress-theme');
           if (saved !== 'light') {
             document.documentElement.classList.add('dark');
           }

@@ -41,7 +41,7 @@ export function TopBar({
             onClick={() => onViewChange('queue')}
             className="text-base font-semibold tracking-tight text-foreground whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
           >
-            RasterPress
+            Raster Forge
           </button>
 
           <nav aria-label="Main navigation" className="hidden sm:flex items-center gap-5">

@@ -26,7 +26,7 @@ export function PWAInstallButton() {
         size="sm"
         onClick={install}
         className="hidden sm:inline-flex whitespace-nowrap shrink-0"
-        title="Install RasterPress as an offline desktop or mobile app"
+        title="Install Raster Forge as an offline desktop or mobile app"
       >
         <Download className="h-3.5 w-3.5" />
         <span className="hidden lg:inline">Install app</span>
@@ -51,9 +51,9 @@ export function PWAInstallButton() {
         <Dialog open={showIOSGuide} onOpenChange={setShowIOSGuide}>
           <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle>Install RasterPress on iOS</DialogTitle>
+              <DialogTitle>Install Raster Forge on iOS</DialogTitle>
               <DialogDescription>
-                Add RasterPress to your home screen for offline conversions.
+                Add Raster Forge to your home screen for offline conversions.
               </DialogDescription>
             </DialogHeader>
             <ol className="space-y-2 text-sm text-muted-foreground list-decimal pl-5 leading-relaxed">

@@ -1,4 +1,4 @@
-# RasterPress
+# Raster Forge
 
 A portable, browser-only batch image conversion, resizing, and compression application built with **Vite**, **React**, **TypeScript**, **Tailwind CSS**, **shadcn/ui**, and **ImageMagick WebAssembly** (`@imagemagick/magick-wasm`).
 
@@ -26,26 +26,10 @@ Formats are detected dynamically from `@imagemagick/magick-wasm` (`278` coders r
 - **Read-Only**: `HEIC` / `HEIF` can be decoded as inputs, but cannot be written because no HEVC encoder delegate is compiled in this WASM build.
 - **Not Supported**: Vector SVG output writing.
 
-## Running Locally
-
-```bash
-# 1. Install dependencies (includes @imagemagick/magick-wasm)
-npm install
-
-# 2. Run unit tests
-npx tsx --test src/lib/imageMath.test.ts
-
-# 3. Start development server (http://localhost:3000)
-npm run dev
-
-# 4. Build static production bundle
-npm run build
-npm run preview
-```
 
 ## Limitations & Notes
 
-- **Browser preview support**: Formats such as TIFF, JPEG XL, QOI, JPEG 2000, TGA, PPM, PSD, HDR, and PDF are encoded by ImageMagick WASM but cannot be rendered inline in all standard browsers. Use Download or Export ZIP to open them locally.
+- **Browser preview support**: Formats such as TIFF, JPEG XL, QOI, JPEG 2000, TGA, PPM, PSD, HDR, and PDF are encoded by ImageMagick WASM; for non-browser-native formats, Raster Forge generates WebP previews inline. Use Download or Export ZIP to open them locally.
 - **ICO sizing**: Windows icon outputs are capped at `256×256 px` to satisfy the ICO specification.
-- **Memory & dimension guards**: Single files are guarded at `100 MB`, dimensions at `16000 px`, and ImageMagick `ResourceLimits.memory` at `512 MB` to prevent browser tab crashes on malformed images.
+- **Memory & dimension guards**: Single files are guarded at `1 GB (1024 MB)`, dimensions at `32000 px`, with a user-configurable ImageMagick memory budget (256 MB–4096 MB) and automatic batch throttling to prevent tab crashes.
 - **ZIP archives**: Generated client-side using `STORE` mode (no redundant double-compression) with case-insensitive filename deduplication and preserved subfolder hierarchy.

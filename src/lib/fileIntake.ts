@@ -80,11 +80,56 @@ async function traverseEntry(
   }
 }
 
+export interface DragValidationOptions {
+  isInternalDrag?: boolean;
+}
+
+const INTERNAL_DRAG_MIME = 'application/x-rasterforge-internal';
+
+/**
+ * Validates that a drag/drop DataTransfer represents external OS files rather than
+ * an internal DOM/image drag or HTML selection from inside the browser.
+ */
+export function isExternalFileDrag(
+  dataTransfer:
+    | {
+        types?: readonly string[] | DOMStringList | null;
+        items?: ArrayLike<{ kind?: string }> | null;
+        files?: ArrayLike<File> | null;
+      }
+    | null
+    | undefined,
+  options: DragValidationOptions = {}
+): boolean {
+  if (!dataTransfer || options.isInternalDrag) {
+    return false;
+  }
+
+  const types = dataTransfer.types ? Array.from(dataTransfer.types) : [];
+
+  if (types.includes(INTERNAL_DRAG_MIME) || types.includes('text/html')) {
+    return false;
+  }
+
+  const hasFilesType = types.includes('Files');
+  const hasFileItem = Boolean(
+    dataTransfer.items &&
+      Array.from(dataTransfer.items).some((item) => item.kind === 'file')
+  );
+  const hasFilesList = Boolean(dataTransfer.files && dataTransfer.files.length > 0);
+
+  return hasFilesType || hasFileItem || hasFilesList;
+}
+
 /**
  * Extracts loose files and recursively traverses dropped folders via webkitGetAsEntry.
  * Preserves relative folder hierarchy for ZIP export.
  */
 export async function extractDroppedFiles(dataTransfer: DataTransfer): Promise<ImportedFile[]> {
+  if (!isExternalFileDrag(dataTransfer)) {
+    return [];
+  }
+
   const items = dataTransfer.items;
   if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
     const entries: WebkitEntry[] = [];

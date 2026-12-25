@@ -8,6 +8,7 @@ import { QueueRow } from './components/QueueRow';
 import { SettingsPanel } from './components/SettingsPanel';
 import { CompareModal } from './components/CompareModal';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { ClearQueueDialog } from './components/ClearQueueDialog';
 import { FormatsView } from './components/FormatsView';
 import { EngineView } from './components/EngineView';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -31,6 +32,7 @@ import {
   extractClipboardImages,
   extractDroppedFiles,
   extractFolderInputFiles,
+  isExternalFileDrag,
 } from './lib/fileIntake';
 import type {
   AppView,
@@ -75,8 +77,10 @@ export default function App() {
   const [compareItemId, setCompareItemId] = useState<string | null>(null);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [isDragActive, setIsDragActive] = useState(false);
   const dragDepthRef = useRef(0);
+  const internalDragRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -304,23 +308,79 @@ export default function App() {
     [queue]
   );
 
+  // Track drags originating inside the application window and prevent unhandled portal drops
+  useEffect(() => {
+    const onWindowDragStart = (e: DragEvent) => {
+      if (e.target instanceof HTMLImageElement) {
+        e.preventDefault();
+        internalDragRef.current = false;
+        return;
+      }
+      internalDragRef.current = true;
+      try {
+        e.dataTransfer?.setData('application/x-rasterforge-internal', '1');
+      } catch {
+        // Ignore browsers that restrict custom drag data types
+      }
+    };
+
+    const resetInternalDrag = () => {
+      internalDragRef.current = false;
+      dragDepthRef.current = 0;
+      setIsDragActive(false);
+    };
+
+    const onWindowDragOver = (e: DragEvent) => {
+      if (!e.defaultPrevented) {
+        e.preventDefault();
+        if (e.dataTransfer) {
+          e.dataTransfer.dropEffect = 'none';
+        }
+      }
+    };
+
+    const onWindowDrop = (e: DragEvent) => {
+      internalDragRef.current = false;
+      if (!e.defaultPrevented) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener('dragstart', onWindowDragStart, true);
+    window.addEventListener('dragend', resetInternalDrag, true);
+    window.addEventListener('dragover', onWindowDragOver);
+    window.addEventListener('drop', onWindowDrop);
+
+    return () => {
+      window.removeEventListener('dragstart', onWindowDragStart, true);
+      window.removeEventListener('dragend', resetInternalDrag, true);
+      window.removeEventListener('dragover', onWindowDragOver);
+      window.removeEventListener('drop', onWindowDrop);
+    };
+  }, []);
+
   // Full-window drag-and-drop handlers (with recursive folder traversal)
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
-    if (!e.dataTransfer.types.includes('Files')) return;
+    if (!isExternalFileDrag(e.dataTransfer, { isInternalDrag: internalDragRef.current })) {
+      return;
+    }
     dragDepthRef.current += 1;
     setIsDragActive(true);
   }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
-    if (e.dataTransfer.types.includes('Files')) {
+    if (isExternalFileDrag(e.dataTransfer, { isInternalDrag: internalDragRef.current })) {
       e.dataTransfer.dropEffect = 'copy';
+    } else {
+      e.dataTransfer.dropEffect = 'none';
     }
   }, []);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault();
+    if (internalDragRef.current) return;
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
       setIsDragActive(false);
@@ -330,8 +390,15 @@ export default function App() {
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault();
+      const isInternal = internalDragRef.current;
+      internalDragRef.current = false;
       dragDepthRef.current = 0;
       setIsDragActive(false);
+
+      if (!isExternalFileDrag(e.dataTransfer, { isInternalDrag: isInternal })) {
+        return;
+      }
+
       try {
         const imported = await extractDroppedFiles(e.dataTransfer);
         if (imported.length > 0) {
@@ -559,7 +626,7 @@ export default function App() {
                     onDownloadZip={() => queue.downloadAllZip(settings.zipFilename)}
                     onSaveToFolder={queue.saveAllToFolder}
                     onClearCompleted={queue.clearCompleted}
-                    onClearAll={queue.clearAll}
+                    onClearAll={() => setClearDialogOpen(true)}
                     onOpenMobileSettings={() => setMobileSettingsOpen(true)}
                   />
 
@@ -701,6 +768,18 @@ export default function App() {
 
         {/* Keyboard Shortcuts Reference */}
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
+        {/* Clear All Confirmation */}
+        <ClearQueueDialog
+          open={clearDialogOpen && queue.items.length > 0}
+          onOpenChange={setClearDialogOpen}
+          itemCount={queue.items.length}
+          isConverting={queue.isConverting}
+          onConfirm={() => {
+            setCompareItemId(null);
+            queue.clearAll();
+          }}
+        />
 
         <Toaster theme={theme} />
       </div>

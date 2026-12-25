@@ -21,22 +21,25 @@ import {
   sanitizeRelativeDir,
   validateConversionSettings,
 } from '../lib/imageMath';
+import sampleAlpineLakeUrl from '../assets/images/sample_alpine_lake_1798126131974.jpg';
+import sampleCeramicVesselUrl from '../assets/images/sample_ceramic_vessel_1798126131695.jpg';
+import sampleArchitecturalAtriumUrl from '../assets/images/sample_architectural_atrium_1798126131574.jpg';
 
 const MAX_AUTO_PREVIEW_BYTES = 256 * 1024 * 1024;
 
 const SAMPLE_ASSETS = [
   {
-    url: '/src/assets/images/sample_alpine_lake_1798126131974.jpg',
+    url: sampleAlpineLakeUrl,
     filename: 'alpine-lake.jpg',
     mime: 'image/jpeg',
   },
   {
-    url: '/src/assets/images/sample_ceramic_vessel_1798126131695.jpg',
+    url: sampleCeramicVesselUrl,
     filename: 'ceramic-vessel.jpg',
     mime: 'image/jpeg',
   },
   {
-    url: '/src/assets/images/sample_architectural_atrium_1798126131574.jpg',
+    url: sampleArchitecturalAtriumUrl,
     filename: 'museum-atrium.jpg',
     mime: 'image/jpeg',
   },
@@ -65,6 +68,7 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
   const [batchProgress, setBatchProgress] = useState({ completed: 0, total: 0 });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const abortControllerRef = useRef<AbortController | null>(null);
+  const queueEpochRef = useRef(0);
   const itemsRef = useRef<QueueItem[]>([]);
   const selectedIdsRef = useRef<Set<string>>(new Set());
   const lastSelectedIdRef = useRef<string | null>(null);
@@ -88,8 +92,11 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
   }, []);
 
   const inspectQueuedItem = useCallback(
-    async (id: string, file: File) => {
+    async (id: string, file: File, epoch: number) => {
+      if (queueEpochRef.current !== epoch) return;
+
       if (file.size > MAX_UPLOAD_BYTES) {
+        if (queueEpochRef.current !== epoch) return;
         const message = `File is ${formatBytes(file.size)}, which exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} (1024 MB) limit.`;
         setItems((prev) =>
           prev.map((item) =>
@@ -101,6 +108,8 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
 
       try {
         const inspection = await inspectImageFile(file, memoryLimitMb);
+        if (queueEpochRef.current !== epoch) return;
+
         const nativePreview =
           isBrowserPreviewableFormat(inspection.format) ||
           file.type.startsWith('image/png') ||
@@ -115,6 +124,11 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
           } catch {
             wasmPreviewUrl = null;
           }
+        }
+
+        if (queueEpochRef.current !== epoch) {
+          if (wasmPreviewUrl) URL.revokeObjectURL(wasmPreviewUrl);
+          return;
         }
 
         setItems((prev) =>
@@ -134,6 +148,7 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
           })
         );
       } catch (err) {
+        if (queueEpochRef.current !== epoch) return;
         const message =
           err instanceof Error ? err.message : 'Unsupported or corrupted image file.';
         setItems((prev) =>
@@ -178,12 +193,16 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
         };
       });
 
+      const epoch = queueEpochRef.current;
       setItems((prev) => [...prev, ...newItems]);
 
       // Inspect files sequentially inside the single WASM worker to keep heap usage bounded
       for (const next of newItems) {
-        await inspectQueuedItem(next.id, next.file);
+        if (queueEpochRef.current !== epoch) return;
+        await inspectQueuedItem(next.id, next.file, epoch);
       }
+
+      if (queueEpochRef.current !== epoch) return;
 
       const folderCount = new Set(newItems.map((i) => i.relativeDir).filter(Boolean)).size;
       if (sourceLabel === 'clipboard') {
@@ -328,7 +347,11 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
   }, []);
 
   const clearAll = useCallback(() => {
+    queueEpochRef.current += 1;
     abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    releaseExtraWorkers();
+    setIsConverting(false);
     setItems((prev) => {
       prev.forEach(revokeItemUrls);
       return [];
@@ -369,6 +392,7 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
         return;
       }
 
+      const epoch = queueEpochRef.current;
       const controller = new AbortController();
       abortControllerRef.current = controller;
       setIsConverting(true);
@@ -397,7 +421,7 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
 
       const worker = async () => {
         while (workQueue.length > 0) {
-          if (controller.signal.aborted) break;
+          if (controller.signal.aborted || queueEpochRef.current !== epoch) break;
           const current = workQueue.shift();
           if (!current) break;
 
@@ -418,6 +442,10 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
               controller.signal,
               poolSize
             );
+            if (queueEpochRef.current !== epoch) {
+              if (result.url) URL.revokeObjectURL(result.url);
+              break;
+            }
             succeeded += 1;
             setItems((prev) =>
               prev.map((item) =>
@@ -425,12 +453,14 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
               )
             );
           } catch (err) {
-            if (controller.signal.aborted) {
-              setItems((prev) =>
-                prev.map((item) =>
-                  item.id === current.id ? { ...item, status: 'queued' } : item
-                )
-              );
+            if (controller.signal.aborted || queueEpochRef.current !== epoch) {
+              if (queueEpochRef.current === epoch) {
+                setItems((prev) =>
+                  prev.map((item) =>
+                    item.id === current.id ? { ...item, status: 'queued' } : item
+                  )
+                );
+              }
               break;
             }
             failed += 1;
@@ -441,8 +471,10 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
               )
             );
           } finally {
-            completed += 1;
-            setBatchProgress({ completed, total: candidates.length });
+            if (queueEpochRef.current === epoch) {
+              completed += 1;
+              setBatchProgress({ completed, total: candidates.length });
+            }
           }
         }
       };
@@ -469,6 +501,10 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       } finally {
         releaseExtraWorkers();
+      }
+
+      if (queueEpochRef.current !== epoch) {
+        return;
       }
 
       setIsConverting(false);

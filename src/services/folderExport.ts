@@ -54,7 +54,7 @@ export async function exportToLocalFolder(
   let rootHandle: DirectoryHandleLike;
   try {
     rootHandle = await picker({
-      id: 'rasterpress-export',
+      id: 'rasterforge-export',
       mode: 'readwrite',
     });
   } catch (err) {
