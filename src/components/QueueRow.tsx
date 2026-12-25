@@ -22,7 +22,9 @@ import {
   buildOutputFilename,
   calculateAspectDimensions,
   calculateSavings,
+  estimateConvertedFileSize,
   formatBytes,
+  formatEstimatedDelta,
 } from '../lib/imageMath';
 import { cn } from '../lib/utils';
 
@@ -66,8 +68,8 @@ export function QueueRow({
   );
   const displayFilename = item.result ? item.result.filename : plannedFilename;
 
-  const estimatedDims =
-    item.inspection && settings.resizeMode !== 'none'
+  const targetDims = item.inspection
+    ? settings.resizeMode !== 'none' || targetFormat?.maxDimension
       ? calculateAspectDimensions(
           item.inspection.width,
           item.inspection.height,
@@ -81,16 +83,18 @@ export function QueueRow({
             fitMode: settings.resizeFitMode,
           }
         )
-      : item.inspection && targetFormat?.maxDimension
-        ? calculateAspectDimensions(
-            item.inspection.width,
-            item.inspection.height,
-            'none',
-            null,
-            null,
-            { maxDimension: targetFormat.maxDimension }
-          )
-        : null;
+      : { width: item.inspection.width, height: item.inspection.height }
+    : null;
+
+  const sizeEstimate =
+    item.status === 'queued'
+      ? estimateConvertedFileSize(
+          item.originalSize,
+          item.inspection,
+          settings,
+          targetFormat?.maxDimension
+        )
+      : null;
 
   const savings = item.result ? calculateSavings(item.originalSize, item.result.size) : null;
 
@@ -285,14 +289,41 @@ export function QueueRow({
                   </>
                 )}
               </>
-            ) : estimatedDims && item.status === 'queued' ? (
+            ) : sizeEstimate && item.status === 'queued' ? (
               <>
                 <ArrowRight className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
                 <span className="uppercase">{ext}</span>
+                {targetDims && (
+                  <>
+                    <span aria-hidden="true" className="text-border">·</span>
+                    <span>
+                      {targetDims.width} × {targetDims.height}
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true" className="text-border">·</span>
-                <span>
-                  {estimatedDims.width} × {estimatedDims.height}
-                </span>
+                {sizeEstimate.isPassThrough ? (
+                  <span className="font-sans text-muted-foreground">Pass-through</span>
+                ) : (
+                  <span
+                    title={`Estimated range: ${formatBytes(sizeEstimate.minBytes)} – ${formatBytes(sizeEstimate.maxBytes)}`}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <span>~{formatBytes(sizeEstimate.expectedBytes)}</span>
+                    <span
+                      className={cn(
+                        'font-medium',
+                        sizeEstimate.deltaPercent <= -2
+                          ? 'text-lime-700/90 dark:text-lime-400/90'
+                          : sizeEstimate.deltaPercent >= 5
+                            ? 'text-amber-700/90 dark:text-amber-400/90'
+                            : 'text-muted-foreground'
+                      )}
+                    >
+                      {formatEstimatedDelta(sizeEstimate.deltaPercent)}
+                    </span>
+                  </span>
+                )}
               </>
             ) : null}
           </div>
@@ -318,7 +349,15 @@ export function QueueRow({
           {item.status === 'converting' && (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-              <span className="text-primary">Converting</span>
+              <span className="font-mono tabular-nums text-primary">
+                {item.jobProgress?.stage === 'streaming'
+                  ? `Streaming ${item.jobProgress.percent}%`
+                  : item.jobProgress?.stage === 'decoding'
+                    ? 'Decoding…'
+                    : item.jobProgress?.stage === 'encoding'
+                      ? 'Encoding…'
+                      : 'Converting'}
+              </span>
             </>
           )}
           {item.status === 'done' && (

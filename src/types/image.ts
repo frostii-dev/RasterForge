@@ -36,6 +36,8 @@ export interface EngineLimits {
   policyWidth?: string;
   policyHeight?: string;
   configuredMemoryMb?: number;
+  headerPingThresholdBytes?: number;
+  streamingThresholdBytes?: number;
 }
 
 export type EngineInitPhase = 'idle' | 'downloading' | 'compiling' | 'ready' | 'error';
@@ -46,6 +48,34 @@ export interface EngineInitProgress {
   loadedBytes: number;
   totalBytes: number;
   message?: string;
+}
+
+export type JobProgressStage = 'streaming' | 'decoding' | 'encoding';
+
+export interface JobProgressInfo {
+  stage: JobProgressStage;
+  percent: number;
+  loadedBytes?: number;
+  totalBytes?: number;
+}
+
+export interface OutputSizeEstimate {
+  minBytes: number;
+  expectedBytes: number;
+  maxBytes: number;
+  deltaPercent: number;
+  isPassThrough: boolean;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface BatchSizeEstimate {
+  totalInputBytes: number;
+  totalMinBytes: number;
+  totalExpectedBytes: number;
+  totalMaxBytes: number;
+  deltaPercent: number;
+  itemCount: number;
+  allPassThrough: boolean;
 }
 
 export interface EngineInfo {
@@ -152,6 +182,7 @@ export interface QueueItem {
   status: QueueItemStatus;
   error: string | null;
   result: ConversionResult | null;
+  jobProgress?: JobProgressInfo | null;
   addedAt: number;
 }
 

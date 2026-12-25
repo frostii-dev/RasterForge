@@ -157,8 +157,8 @@ export function EngineView({ engine, loading, onRefresh }: EngineViewProps) {
               Image decoding and encoding execute off the main UI thread so the workspace stays responsive. Cancelling a batch terminates the worker immediately to halt CPU-intensive jobs and release WASM heap memory.
             </li>
             <li>
-              <strong className="font-medium text-foreground">Memory management &amp; 1 GB limit:</strong>{' '}
-              Input files up to 1 GB (1024 MB) are accepted. Image inspection uses header-only <span className="font-mono text-xs">ping()</span> calls, and converted outputs are copied out of the transient WASM heap inside auto-disposing <span className="font-mono text-xs">ImageMagick.read</span> callbacks with zero-copy worker transfers. You can tune the memory budget in Settings (up to 4 GB total; single allocations in 32-bit WASM cap near 2 GB). Actual availability depends on your browser, device, and OS.
+              <strong className="font-medium text-foreground">Streaming memory management &amp; 1 GB limit:</strong>{' '}
+              Input files up to 1 GB (1024 MB) are passed directly to Web Workers without allocating main-thread buffers and ingested via chunked <span className="font-mono text-xs">ReadableStream</span> streaming. Files over 4 MB probe bounded header slices via <span className="font-mono text-xs">ping()</span> first, files 96 MB+ automatically isolate to 1 streaming worker, and outputs are copied out of auto-disposing <span className="font-mono text-xs">ImageMagick.read</span> callbacks. You can tune the memory budget in Settings (up to 4 GB total; single allocations in 32-bit WASM cap near 2 GB).
             </li>
             <li>
               <strong className="font-medium text-foreground">HEIC / HEIF encoding:</strong>{' '}

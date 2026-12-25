@@ -16,6 +16,7 @@ import {
   extractFileStem,
   formatBytes,
   isBrowserPreviewableFormat,
+  isLargeFileStreamingCandidate,
   MAX_UPLOAD_BYTES,
   sanitizeFilenameSegment,
   sanitizeRelativeDir,
@@ -184,11 +185,15 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
           relativeDir: sanitizeRelativeDir(relativeDir),
           customStem: extractFileStem(file.name),
           originalSize: file.size,
-          previewUrl: maybePreviewable ? URL.createObjectURL(file) : null,
+          previewUrl:
+            maybePreviewable && file.size <= MAX_AUTO_PREVIEW_BYTES
+              ? URL.createObjectURL(file)
+              : null,
           inspection: null,
           status: 'inspecting',
           error: null,
           result: null,
+          jobProgress: null,
           addedAt: Date.now(),
         };
       });
@@ -409,6 +414,7 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
             status: 'queued',
             error: null,
             result: null,
+            jobProgress: null,
           };
         })
       );
@@ -427,12 +433,16 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
 
           setItems((prev) =>
             prev.map((item) =>
-              item.id === current.id ? { ...item, status: 'converting', error: null } : item
+              item.id === current.id
+                ? { ...item, status: 'converting', error: null, jobProgress: null }
+                : item
             )
           );
 
           try {
-            const safeStem = sanitizeFilenameSegment(current.customStem || extractFileStem(current.originalName));
+            const safeStem = sanitizeFilenameSegment(
+              current.customStem || extractFileStem(current.originalName)
+            );
             const result = await convertImageFile(
               current.file,
               {
@@ -440,7 +450,16 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
                 customStem: safeStem,
               },
               controller.signal,
-              poolSize
+              poolSize,
+              current.inspection,
+              (progress) => {
+                if (queueEpochRef.current !== epoch || controller.signal.aborted) return;
+                setItems((prev) =>
+                  prev.map((item) =>
+                    item.id === current.id ? { ...item, jobProgress: progress } : item
+                  )
+                );
+              }
             );
             if (queueEpochRef.current !== epoch) {
               if (result.url) URL.revokeObjectURL(result.url);
@@ -449,7 +468,9 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
             succeeded += 1;
             setItems((prev) =>
               prev.map((item) =>
-                item.id === current.id ? { ...item, status: 'done', result, error: null } : item
+                item.id === current.id
+                  ? { ...item, status: 'done', result, error: null, jobProgress: null }
+                  : item
               )
             );
           } catch (err) {
@@ -457,7 +478,9 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
               if (queueEpochRef.current === epoch) {
                 setItems((prev) =>
                   prev.map((item) =>
-                    item.id === current.id ? { ...item, status: 'queued' } : item
+                    item.id === current.id
+                      ? { ...item, status: 'queued', jobProgress: null }
+                      : item
                   )
                 );
               }
@@ -467,7 +490,9 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
             const message = err instanceof Error ? err.message : 'Conversion failed.';
             setItems((prev) =>
               prev.map((item) =>
-                item.id === current.id ? { ...item, status: 'error', error: message } : item
+                item.id === current.id
+                  ? { ...item, status: 'error', error: message, jobProgress: null }
+                  : item
               )
             );
           } finally {
@@ -480,13 +505,23 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
       };
 
       const requestedPoolSize = Math.max(1, Math.min(4, Math.round(settings.parallelWorkers || 1)));
+      const hasLargeStreamingFile = candidates.some((item) =>
+        isLargeFileStreamingCandidate(item.originalSize, item.inspection)
+      );
       const peakSingleBytes = Math.max(
         ...candidates.map((item) => estimateImageMemoryBytes(item.originalSize, item.inspection))
       );
       const singleAssessment = assessMemoryUsage(peakSingleBytes, settings.memoryLimitMb);
       let poolSize = requestedPoolSize;
-      if (poolSize > 1 && peakSingleBytes * poolSize > settings.memoryLimitMb * 1024 * 1024) {
+      if (hasLargeStreamingFile && poolSize > 1) {
+        poolSize = 1;
+        releaseExtraWorkers();
+        toast.info(
+          'Large file detected — streaming 1 image at a time to keep memory usage low.'
+        );
+      } else if (poolSize > 1 && peakSingleBytes * poolSize > settings.memoryLimitMb * 1024 * 1024) {
         poolSize = Math.max(1, Math.floor((settings.memoryLimitMb * 1024 * 1024) / Math.max(peakSingleBytes, 1)));
+        releaseExtraWorkers();
         toast.warning(
           `Running ${poolSize} worker${poolSize === 1 ? '' : 's'} at a time to stay within your ${settings.memoryLimitMb} MB memory budget.`
         );

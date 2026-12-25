@@ -11,8 +11,8 @@ import { Checkbox } from './ui/checkbox';
 import { Input } from './ui/input';
 import { Progress } from './ui/progress';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
-import type { QueueStatusFilter } from '../types/image';
-import { formatBytes } from '../lib/imageMath';
+import type { BatchSizeEstimate, QueueStatusFilter } from '../types/image';
+import { formatBytes, formatEstimatedDelta } from '../lib/imageMath';
 
 interface QueueToolbarProps {
   searchQuery: string;
@@ -34,6 +34,7 @@ interface QueueToolbarProps {
   onClearSelection: () => void;
   onRemoveSelected: () => void;
   totalSavedBytes: number;
+  batchEstimate?: BatchSizeEstimate | null;
   isConverting: boolean;
   batchProgress: { completed: number; total: number };
   isZipping: boolean;
@@ -62,6 +63,7 @@ export function QueueToolbar({
   onClearSelection,
   onRemoveSelected,
   totalSavedBytes,
+  batchEstimate = null,
   isConverting,
   batchProgress,
   isZipping,
@@ -147,13 +149,24 @@ export function QueueToolbar({
                 Clear
               </button>
             </div>
+          ) : counts.done > 0 && totalSavedBytes !== 0 ? (
+            <span className="hidden xl:inline font-mono text-xs tabular-nums text-muted-foreground mr-1">
+              {totalSavedBytes > 0
+                ? `Saved ${formatBytes(totalSavedBytes)}`
+                : `+${formatBytes(Math.abs(totalSavedBytes))}`}
+            </span>
           ) : (
-            counts.done > 0 &&
-            totalSavedBytes !== 0 && (
-              <span className="hidden xl:inline font-mono text-xs tabular-nums text-muted-foreground mr-1">
-                {totalSavedBytes > 0
-                  ? `Saved ${formatBytes(totalSavedBytes)}`
-                  : `+${formatBytes(Math.abs(totalSavedBytes))}`}
+            counts.queued > 0 &&
+            batchEstimate &&
+            batchEstimate.itemCount > 0 &&
+            !isConverting && (
+              <span
+                title={`Estimated range: ${formatBytes(batchEstimate.totalMinBytes)} – ${formatBytes(batchEstimate.totalMaxBytes)}`}
+                className="hidden xl:inline font-mono text-xs tabular-nums text-muted-foreground mr-1"
+              >
+                {batchEstimate.allPassThrough
+                  ? `Pass-through · ${formatBytes(batchEstimate.totalInputBytes)}`
+                  : `Est. ~${formatBytes(batchEstimate.totalExpectedBytes)} (${formatEstimatedDelta(batchEstimate.deltaPercent)})`}
               </span>
             )
           )}

@@ -17,6 +17,7 @@ import { Separator } from './ui/separator';
 import { Slider } from './ui/slider';
 import { Switch } from './ui/switch';
 import type {
+  BatchSizeEstimate,
   ConversionPreset,
   ConversionSettings,
   FormatCategory,
@@ -26,6 +27,7 @@ import {
   assessMemoryUsage,
   clampMemoryLimitMb,
   formatBytes,
+  formatEstimatedDelta,
   isValidHexColor,
   MAX_MEMORY_LIMIT_MB,
   MEMORY_LIMIT_STEP_MB,
@@ -47,6 +49,8 @@ interface SettingsPanelProps {
   queueCount: number;
   selectedCount?: number;
   peakEstimatedMemoryBytes?: number;
+  batchEstimate?: BatchSizeEstimate | null;
+  hasLargeStreamingFile?: boolean;
   sampleSourceDims?: { width: number; height: number } | null;
   isConverting: boolean;
   engineAvailable: boolean;
@@ -83,6 +87,8 @@ export function SettingsPanel({
   queueCount,
   selectedCount = 0,
   peakEstimatedMemoryBytes = 0,
+  batchEstimate = null,
+  hasLargeStreamingFile = false,
   sampleSourceDims = null,
   isConverting,
   engineAvailable,
@@ -571,6 +577,11 @@ export function SettingsPanel({
                 </button>
               ))}
             </div>
+            {hasLargeStreamingFile && settings.parallelWorkers > 1 && (
+              <p className="text-[11px] text-muted-foreground leading-snug">
+                Large files (96 MB+) auto-stream 1 at a time to keep RAM usage low.
+              </p>
+            )}
           </div>
 
           <Separator className="my-2" />
@@ -662,8 +673,49 @@ export function SettingsPanel({
         )}
       </div>
 
-      {/* Anchored Convert Action */}
-      <div className="shrink-0 border-t border-border bg-card p-4">
+      {/* Anchored Convert Action + Pre-Batch Output Size Estimate */}
+      <div className="shrink-0 border-t border-border bg-card p-4 space-y-2.5">
+        {!isConverting && batchEstimate && batchEstimate.itemCount > 0 && (
+          <div
+            aria-label="Estimated batch output size"
+            className="rounded-md border border-border bg-background/60 px-2.5 py-2 text-xs space-y-0.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">
+                Est. output ({batchEstimate.itemCount} {batchEstimate.itemCount === 1 ? 'file' : 'files'})
+              </span>
+              {batchEstimate.allPassThrough ? (
+                <span className="font-mono font-medium tabular-nums text-foreground">
+                  {formatBytes(batchEstimate.totalInputBytes)} · Pass-through
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-mono font-medium tabular-nums">
+                  <span className="text-foreground">~{formatBytes(batchEstimate.totalExpectedBytes)}</span>
+                  <span
+                    className={cn(
+                      batchEstimate.deltaPercent <= -2
+                        ? 'text-lime-700 dark:text-lime-400'
+                        : batchEstimate.deltaPercent >= 5
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-muted-foreground'
+                    )}
+                  >
+                    {formatEstimatedDelta(batchEstimate.deltaPercent)}
+                  </span>
+                </span>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-muted-foreground">
+              <span>
+                {batchEstimate.allPassThrough
+                  ? 'Zero re-encode copy'
+                  : `Range ~${formatBytes(batchEstimate.totalMinBytes)} – ${formatBytes(batchEstimate.totalMaxBytes)}`}
+              </span>
+              <span>from {formatBytes(batchEstimate.totalInputBytes)}</span>
+            </div>
+          </div>
+        )}
+
         {isConverting ? (
           <Button
             key="cancel-btn"

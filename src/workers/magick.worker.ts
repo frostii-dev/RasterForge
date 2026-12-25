@@ -24,6 +24,7 @@ import type {
   EngineInitProgress,
   FormatDescriptor,
   ImageInspection,
+  JobProgressInfo,
 } from '../types/image';
 import { CURATED_BY_ID, CURATED_FORMAT_CATALOG } from '../lib/formatCatalog';
 import {
@@ -32,8 +33,10 @@ import {
   DEFAULT_MEMORY_LIMIT_MB,
   extractFileStem,
   formatBytes,
+  HEADER_PING_THRESHOLD_BYTES,
   isBrowserPreviewableFormat,
   isValidHexColor,
+  LARGE_FILE_STREAM_THRESHOLD_BYTES,
   MAX_UPLOAD_BYTES,
   MAX_WASM_DIMENSION,
   normalizeFormatId,
@@ -41,16 +44,28 @@ import {
 } from '../lib/imageMath';
 
 const MAX_DIMENSION = MAX_WASM_DIMENSION;
+const HEADER_SLICE_INITIAL_BYTES = 1024 * 1024; // 1 MB fast header probe
+const HEADER_SLICE_EXTENDED_BYTES = 4 * 1024 * 1024; // 4 MB extended header probe
+const LARGE_PREVIEW_SKIP_BYTES = 256 * 1024 * 1024; // 256 MB
+const LARGE_OUTPUT_PREVIEW_SKIP_BYTES = 128 * 1024 * 1024; // 128 MB
 
 type WorkerRequest =
   | { id: number; type: 'init'; memoryLimitMb?: number }
   | { id: number; type: 'refreshEngine'; memoryLimitMb?: number }
   | { id: number; type: 'setMemoryLimit'; memoryLimitMb: number }
-  | { id: number; type: 'inspect'; bytes: ArrayBuffer; filename: string; memoryLimitMb?: number }
+  | {
+      id: number;
+      type: 'inspect';
+      file?: File;
+      bytes?: ArrayBuffer;
+      filename: string;
+      memoryLimitMb?: number;
+    }
   | {
       id: number;
       type: 'preview';
-      bytes: ArrayBuffer;
+      file?: File;
+      bytes?: ArrayBuffer;
       filename: string;
       maxEdge?: number;
       memoryLimitMb?: number;
@@ -58,13 +73,16 @@ type WorkerRequest =
   | {
       id: number;
       type: 'convert';
-      bytes: ArrayBuffer;
+      file?: File;
+      bytes?: ArrayBuffer;
       filename: string;
+      inspection?: ImageInspection | null;
       options: ConversionSettings & { customStem?: string };
     };
 
 type WorkerEvent =
   | { type: 'initProgress'; progress: EngineInitProgress }
+  | { type: 'jobProgress'; id: number; progress: JobProgressInfo }
   | { type: 'response'; id: number; ok: true; payload: unknown }
   | { type: 'response'; id: number; ok: false; error: string };
 
@@ -79,6 +97,7 @@ interface ConvertPayload {
   size: number;
   durationMs: number;
   skippedReencode: boolean;
+  passThroughOriginalFile?: boolean;
 }
 
 const COLOR_SPACE_NAMES = new Map<number, string>();
@@ -126,6 +145,10 @@ function postEvent(message: WorkerEvent, transfer?: Transferable[]): void {
 
 function emitProgress(progress: EngineInitProgress): void {
   postEvent({ type: 'initProgress', progress });
+}
+
+function emitJobProgress(id: number, progress: JobProgressInfo): void {
+  postEvent({ type: 'jobProgress', id, progress });
 }
 
 function applySafeResourceLimits(memoryLimitMb = configuredMemoryLimitMb): void {
@@ -273,6 +296,8 @@ function buildEngineInfo(): EngineInfo {
       policyWidth: widthLimit,
       policyHeight: heightLimit,
       configuredMemoryMb: configuredMemoryLimitMb,
+      headerPingThresholdBytes: HEADER_PING_THRESHOLD_BYTES,
+      streamingThresholdBytes: LARGE_FILE_STREAM_THRESHOLD_BYTES,
     },
     detectedAt: new Date().toISOString(),
   };
@@ -438,20 +463,111 @@ function guessMimeFromFormat(formatId: string): string {
   return info?.mimeType || `image/${formatId.toLowerCase()}`;
 }
 
-function inspectImageBytes(bytes: Uint8Array, filename: string): ImageInspection {
-  if (bytes.byteLength === 0) {
-    throw new Error('File is empty.');
+/**
+ * Streams a File incrementally inside the worker directly into a single pre-sized Uint8Array
+ * so the main UI thread never allocates an ArrayBuffer and duplicate chunk buffers are avoided.
+ */
+async function readFileStreaming(
+  file: File,
+  jobId?: number
+): Promise<Uint8Array> {
+  if (file.size === 0) {
+    return new Uint8Array(0);
   }
-  if (bytes.byteLength > MAX_UPLOAD_BYTES) {
-    throw new Error(`File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} browser processing limit.`);
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error(
+      `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} (1024 MB) browser processing limit.`
+    );
   }
 
-  // Fast header-only inspection using MagickImageCollection.ping to avoid decoding full pixel buffers
+  const totalBytes = file.size;
+  if (typeof file.stream !== 'function') {
+    const ab = await file.arrayBuffer();
+    if (jobId !== undefined) {
+      emitJobProgress(jobId, {
+        stage: 'streaming',
+        percent: 100,
+        loadedBytes: ab.byteLength,
+        totalBytes: ab.byteLength,
+      });
+    }
+    return new Uint8Array(ab);
+  }
+
+  let target: Uint8Array;
+  try {
+    target = new Uint8Array(totalBytes);
+  } catch {
+    throw new Error(
+      `WebAssembly worker could not allocate ${formatBytes(totalBytes)} to stream "${file.name}". Close unused tabs or try a smaller file.`
+    );
+  }
+
+  const reader = file.stream().getReader();
+  let offset = 0;
+  let lastReportedPercent = -1;
+
+  if (jobId !== undefined && totalBytes >= 8 * 1024 * 1024) {
+    emitJobProgress(jobId, {
+      stage: 'streaming',
+      percent: 0,
+      loadedBytes: 0,
+      totalBytes,
+    });
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      if (offset + value.byteLength > target.byteLength) {
+        // Resize cleanly only if stream size exceeded reported File.size
+        const grown = new Uint8Array(offset + value.byteLength);
+        grown.set(target.subarray(0, offset), 0);
+        target = grown;
+      }
+
+      target.set(value, offset);
+      offset += value.byteLength;
+
+      if (jobId !== undefined && totalBytes >= 8 * 1024 * 1024) {
+        const percent = Math.min(99, Math.round((offset / totalBytes) * 100));
+        if (percent - lastReportedPercent >= 4) {
+          lastReportedPercent = percent;
+          emitJobProgress(jobId, {
+            stage: 'streaming',
+            percent,
+            loadedBytes: offset,
+            totalBytes,
+          });
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (jobId !== undefined && totalBytes >= 8 * 1024 * 1024) {
+    emitJobProgress(jobId, {
+      stage: 'streaming',
+      percent: 100,
+      loadedBytes: offset,
+      totalBytes,
+    });
+  }
+
+  return offset === target.byteLength ? target : target.subarray(0, offset);
+}
+
+function tryPingHeaderBytes(bytes: Uint8Array, filename: string): ImageInspection | null {
+  if (bytes.byteLength === 0) return null;
   const collection = MagickImageCollection.create();
   try {
     collection.ping(bytes);
     if (collection.length === 0) {
-      throw new Error('No image frames detected in file.');
+      return null;
     }
     const first = collection[0];
     const width = first.width || 0;
@@ -469,14 +585,29 @@ function inspectImageBytes(bytes: Uint8Array, filename: string): ImageInspection
         frameCount: collection.length,
       };
     }
+    return null;
   } catch (pingErr) {
-    // Some container formats may fail ping without full decode — try a guarded read fallback below
     const msg = pingErr instanceof Error ? pingErr.message : String(pingErr);
-    if (/NoDecodeDelegate|CorruptImage|ImproperImageHeader/i.test(msg)) {
+    if (/NoDecodeDelegate/i.test(msg)) {
       throw new Error(formatReadableError(pingErr, `Could not read "${filename}"`));
     }
+    return null;
   } finally {
     collection.dispose();
+  }
+}
+
+function inspectImageBytes(bytes: Uint8Array, filename: string): ImageInspection {
+  if (bytes.byteLength === 0) {
+    throw new Error('File is empty.');
+  }
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+    throw new Error(`File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} browser processing limit.`);
+  }
+
+  const pingResult = tryPingHeaderBytes(bytes, filename);
+  if (pingResult) {
+    return pingResult;
   }
 
   // Fallback read when ping reports zero dimensions
@@ -497,6 +628,34 @@ function inspectImageBytes(bytes: Uint8Array, filename: string): ImageInspection
   } catch (err) {
     throw new Error(formatReadableError(err, `Could not read "${filename}"`));
   }
+}
+
+/**
+ * Probes bounded header slices first for multi-MB files so inspecting a 500 MB image
+ * avoids streaming hundreds of megabytes unless metadata sits outside the header.
+ */
+async function inspectFileStreaming(file: File, jobId: number): Promise<ImageInspection> {
+  if (file.size === 0) {
+    throw new Error('File is empty.');
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error(`File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} browser processing limit.`);
+  }
+
+  if (file.size > HEADER_PING_THRESHOLD_BYTES) {
+    const probes = [HEADER_SLICE_INITIAL_BYTES, HEADER_SLICE_EXTENDED_BYTES];
+    for (const probeLimit of probes) {
+      if (probeLimit >= file.size) break;
+      const sliceBytes = new Uint8Array(await file.slice(0, probeLimit).arrayBuffer());
+      const probed = tryPingHeaderBytes(sliceBytes, file.name);
+      if (probed) {
+        return probed;
+      }
+    }
+  }
+
+  const fullBytes = await readFileStreaming(file, jobId);
+  return inspectImageBytes(fullBytes, file.name);
 }
 
 function encodeWebpPreviewFromImage(img: IMagickImage, maxEdge = 1024): ArrayBuffer | undefined {
@@ -523,11 +682,10 @@ function encodeWebpPreviewFromImage(img: IMagickImage, maxEdge = 1024): ArrayBuf
 }
 
 function renderPreviewBytes(
-  inputBuffer: ArrayBuffer,
+  inputBytes: Uint8Array,
   filename: string,
   maxEdge = 1024
 ): ArrayBuffer {
-  const inputBytes = new Uint8Array(inputBuffer);
   if (inputBytes.byteLength === 0) {
     throw new Error('Cannot preview an empty file.');
   }
@@ -783,12 +941,13 @@ function applyImageProcessingOptions(
 }
 
 function convertImageBytes(
-  inputBuffer: ArrayBuffer,
+  inputBytes: Uint8Array,
   filename: string,
-  options: ConversionSettings & { customStem?: string }
+  options: ConversionSettings & { customStem?: string },
+  precomputedInspection?: ImageInspection | null,
+  jobId?: number
 ): ConvertPayload {
   const startedAt = performance.now();
-  const inputBytes = new Uint8Array(inputBuffer);
 
   if (inputBytes.byteLength === 0) {
     throw new Error('Cannot convert an empty file.');
@@ -815,7 +974,7 @@ function convertImageBytes(
     throw new Error(`Format mapping unavailable for ${catalogEntry.label}.`);
   }
 
-  const inspection = inspectImageBytes(inputBytes, filename);
+  const inspection = precomputedInspection ?? inspectImageBytes(inputBytes, filename);
   const stem = options.customStem?.trim() || extractFileStem(filename);
   const outputFilename = buildOutputFilename(
     stem,
@@ -827,17 +986,22 @@ function convertImageBytes(
 
   // Pass-through skip-recompression when output matches source with no transforms requested
   if (shouldSkipRecompression(inspection, options)) {
+    const outBuffer = inputBytes.slice().buffer;
     return {
-      bytes: inputBuffer,
+      bytes: outBuffer,
       filename: outputFilename,
       format: catalogEntry.id,
       mimeType: inspection.mimeType || mimeType,
       width: inspection.width,
       height: inspection.height,
-      size: inputBuffer.byteLength,
+      size: inputBytes.byteLength,
       durationMs: Math.round(performance.now() - startedAt),
       skippedReencode: true,
     };
+  }
+
+  if (jobId !== undefined && inputBytes.byteLength >= 8 * 1024 * 1024) {
+    emitJobProgress(jobId, { stage: 'decoding', percent: 50 });
   }
 
   // Preserve animated multi-frame GIFs when converting GIF -> GIF
@@ -859,6 +1023,9 @@ function convertImageBytes(
         const first = collection[0];
         const outW = first?.width || inspection.width;
         const outH = first?.height || inspection.height;
+        if (jobId !== undefined && inputBytes.byteLength >= 8 * 1024 * 1024) {
+          emitJobProgress(jobId, { stage: 'encoding', percent: 80 });
+        }
         let clonedBytes = new Uint8Array(0);
         collection.write(magickTarget, (data) => {
           // Copy out of transient WASM heap before callback returns
@@ -896,6 +1063,10 @@ function convertImageBytes(
       const outW = img.width || inspection.width;
       const outH = img.height || inspection.height;
 
+      if (jobId !== undefined && inputBytes.byteLength >= 8 * 1024 * 1024) {
+        emitJobProgress(jobId, { stage: 'encoding', percent: 80 });
+      }
+
       let clonedBytes = new Uint8Array(0);
       img.write(magickTarget, (data) => {
         // Copy out of transient WASM heap before callback returns
@@ -906,11 +1077,16 @@ function convertImageBytes(
         throw new Error(`ImageMagick produced empty output for ${catalogEntry.label}.`);
       }
 
-      // Generate a lightweight WebP preview directly from the decoded image for non-browser formats
-      const previewBytes =
-        !isBrowserPreviewableFormat(catalogEntry.id) && catalogEntry.id !== 'pdf'
-          ? encodeWebpPreviewFromImage(img, 1024)
-          : undefined;
+      // Skip extra preview encode on very large inputs/outputs to preserve WASM heap
+      const shouldRenderPreview =
+        !isBrowserPreviewableFormat(catalogEntry.id) &&
+        catalogEntry.id !== 'pdf' &&
+        inputBytes.byteLength <= LARGE_PREVIEW_SKIP_BYTES &&
+        clonedBytes.byteLength <= LARGE_OUTPUT_PREVIEW_SKIP_BYTES;
+
+      const previewBytes = shouldRenderPreview
+        ? encodeWebpPreviewFromImage(img, 1024)
+        : undefined;
 
       return {
         bytes: clonedBytes.buffer,
@@ -930,6 +1106,63 @@ function convertImageBytes(
   }
 }
 
+async function convertFileStreaming(
+  file: File,
+  filename: string,
+  options: ConversionSettings & { customStem?: string },
+  precomputedInspection: ImageInspection | null | undefined,
+  jobId: number
+): Promise<ConvertPayload> {
+  const startedAt = performance.now();
+  const targetId = normalizeFormatId(options.outputFormat);
+  const catalogEntry = CURATED_BY_ID.get(targetId);
+  if (!catalogEntry) {
+    throw new Error(`Unsupported target format "${options.outputFormat}".`);
+  }
+
+  const formatInfo = buildFormatLookup().get(catalogEntry.imagemagickCode);
+  if (!formatInfo?.supportsWriting) {
+    throw new Error(
+      `${catalogEntry.label} is read-only in this ImageMagick WebAssembly build and cannot be encoded.`
+    );
+  }
+
+  // Zero-copy pass-through fast path for large files when skipUnchanged applies
+  let knownInspection = precomputedInspection ?? null;
+  if (!knownInspection && options.skipUnchanged && file.size > HEADER_PING_THRESHOLD_BYTES) {
+    knownInspection = await inspectFileStreaming(file, jobId);
+  }
+  if (knownInspection && shouldSkipRecompression(knownInspection, options)) {
+    const stem = options.customStem?.trim() || extractFileStem(filename);
+    const outputFilename = buildOutputFilename(
+      stem,
+      catalogEntry.extension,
+      options.filenameSuffix,
+      options.filenamePrefix
+    );
+    return {
+      bytes: new ArrayBuffer(0),
+      filename: outputFilename,
+      format: catalogEntry.id,
+      mimeType: knownInspection.mimeType || formatInfo.mimeType || catalogEntry.mimeType,
+      width: knownInspection.width,
+      height: knownInspection.height,
+      size: file.size,
+      durationMs: Math.round(performance.now() - startedAt),
+      skippedReencode: true,
+      passThroughOriginalFile: true,
+    };
+  }
+
+  let inputBytes: Uint8Array | null = await readFileStreaming(file, jobId);
+  try {
+    return convertImageBytes(inputBytes, filename, options, knownInspection, jobId);
+  } finally {
+    // Drop large source buffer reference promptly to free worker JS heap
+    inputBytes = null;
+  }
+}
+
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const req = event.data;
   try {
@@ -937,7 +1170,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       if (typeof req.memoryLimitMb === 'number') {
         configuredMemoryLimitMb = clampMemoryLimitMb(req.memoryLimitMb);
       }
-      const info = await ensureInitialized();
+      await ensureInitialized();
       applySafeResourceLimits(configuredMemoryLimitMb);
       cachedEngineInfo = buildEngineInfo();
       postEvent({ type: 'response', id: req.id, ok: true, payload: cachedEngineInfo });
@@ -971,7 +1204,9 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       if (typeof req.memoryLimitMb === 'number') {
         applySafeResourceLimits(req.memoryLimitMb);
       }
-      const inspection = inspectImageBytes(new Uint8Array(req.bytes), req.filename);
+      const inspection = req.file
+        ? await inspectFileStreaming(req.file, req.id)
+        : inspectImageBytes(new Uint8Array(req.bytes ?? new ArrayBuffer(0)), req.filename);
       postEvent({ type: 'response', id: req.id, ok: true, payload: inspection });
       return;
     }
@@ -980,7 +1215,15 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       if (typeof req.memoryLimitMb === 'number') {
         applySafeResourceLimits(req.memoryLimitMb);
       }
-      const previewBytes = renderPreviewBytes(req.bytes, req.filename, req.maxEdge ?? 1024);
+      let previewInput: Uint8Array | null = req.file
+        ? await readFileStreaming(req.file, req.id)
+        : new Uint8Array(req.bytes ?? new ArrayBuffer(0));
+      const previewBytes = renderPreviewBytes(
+        previewInput,
+        req.filename,
+        req.maxEdge ?? 1024
+      );
+      previewInput = null;
       postEvent(
         { type: 'response', id: req.id, ok: true, payload: { bytes: previewBytes } },
         [previewBytes]
@@ -992,8 +1235,19 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       if (typeof req.options.memoryLimitMb === 'number') {
         applySafeResourceLimits(req.options.memoryLimitMb);
       }
-      const result = convertImageBytes(req.bytes, req.filename, req.options);
-      const transfers: Transferable[] = [result.bytes];
+      const result = req.file
+        ? await convertFileStreaming(req.file, req.filename, req.options, req.inspection, req.id)
+        : convertImageBytes(
+            new Uint8Array(req.bytes ?? new ArrayBuffer(0)),
+            req.filename,
+            req.options,
+            req.inspection,
+            req.id
+          );
+      const transfers: Transferable[] = [];
+      if (result.bytes.byteLength > 0) {
+        transfers.push(result.bytes);
+      }
       if (result.previewBytes) {
         transfers.push(result.previewBytes);
       }

@@ -132,21 +132,22 @@ npm run clean
   - `App.tsx` calls `fetchEngineInfo()` on mount, which lazily spawns the primary ES module worker (`type: 'module'`).
   - `fetchWasmWithProgress()` streams the `.wasm` response using `ReadableStream` to emit `initProgress` percentages, then calls `initializeImageMagick(wasmBytes)`, applies `ResourceLimits`, and builds `EngineInfo` from live `Magick.imageMagickVersion`, `Magick.delegates`, `Magick.features`, and `Magick.supportedFormats`.
 - **Inspection & conversion pipeline**:
-  - **Inspect**: Prefers header-only `MagickImageCollection.ping(bytes)` to avoid decoding full pixel buffers; falls back to `ImageMagick.read()` only if ping returns zero dimensions.
-  - **Previews**: Non-browser-native formats (except PDF) are rendered to <=`1024 px` WebP previews in WASM (auto-skipped for source files >`256 MB` during intake to protect RAM).
-  - **Convert**: Runs inside `ImageMagick.read()` (or `ImageMagick.readCollection()` for multi-frame animated GIF → GIF) so native handles auto-dispose. Output bytes are copied out (`new Uint8Array(data)`) before the callback exits, then transferred zero-copy via `postMessage` transferables.
+  - **Zero main-thread buffer allocation & streaming**: `File` handles are passed directly to workers via `postMessage` (avoiding main-thread `file.arrayBuffer()` copies) and read inside the worker via `file.stream().getReader()` into pre-sized buffers with throttled `jobProgress` updates (`streaming` → `decoding` → `encoding`).
+  - **Inspect**: Files over `4 MB` (`HEADER_PING_THRESHOLD_BYTES`) first probe bounded `1 MB` / `4 MB` header slices with `MagickImageCollection.ping()` before falling back to full streaming + `ImageMagick.read()`, keeping inspection RAM under a few MB even on multi-hundred-MB files.
+  - **Previews**: Non-browser-native formats (except PDF) are rendered to <=`1024 px` WebP previews in WASM (auto-skipped for source files >`256 MB` or outputs >`128 MB` to protect RAM).
+  - **Convert**: Pass-through unchanged files (`skipUnchanged`) bypass full reads and wrap the original `File` directly as `Blob` (0 bytes copied). All re-encodings run inside `ImageMagick.read()` (or `ImageMagick.readCollection()` for multi-frame animated GIF → GIF) so native handles auto-dispose, copying output bytes out before freeing input references.
+  - **Pre-batch size estimation**: `estimateConvertedFileSize()` and `estimateBatchOutputSize()` in `src/lib/imageMath.ts` estimate expected output size, range, and percentage savings per row and across the batch before running conversion.
   - **ICC profile preservation**: When `stripMetadata` and `preserveColorProfile` are both enabled, `img.getColorProfile()` bytes are cloned out of the WASM heap *before* `img.strip()` and re-attached via `img.setProfile()`.
 - **Limits & memory management**:
-  - Constants in `src/lib/imageMath.ts`: `MAX_UPLOAD_BYTES = 1024 * 1024 * 1024` (1 GB), `MAX_WASM_DIMENSION = 32000`, `MIN_MEMORY_LIMIT_MB = 256`, `DEFAULT_MEMORY_LIMIT_MB = 1024`, `MAX_MEMORY_LIMIT_MB = 4096`, `MEMORY_LIMIT_STEP_MB = 128`.
+  - Constants in `src/lib/imageMath.ts`: `MAX_UPLOAD_BYTES = 1024 * 1024 * 1024` (1 GB), `MAX_WASM_DIMENSION = 32000`, `HEADER_PING_THRESHOLD_BYTES = 4 MB`, `LARGE_FILE_STREAM_THRESHOLD_BYTES = 96 MB`, `MIN_MEMORY_LIMIT_MB = 256`, `DEFAULT_MEMORY_LIMIT_MB = 1024`, `MAX_MEMORY_LIMIT_MB = 4096`, `MEMORY_LIMIT_STEP_MB = 128`.
   - `applySafeResourceLimits()` sets `ResourceLimits.width`, `height`, `area` (scaled to budget, min 256 MP), `memory`, `maxMemoryRequest`, `disk = 0n`, and `listLength = 256n`.
   - `syncEngineMemoryLimit()` updates all live workers when the user changes the Settings memory slider/input.
-  - Before starting a batch, `useImageQueue` estimates peak memory via `estimateImageMemoryBytes()` and automatically throttles parallel workers down (to as low as `1`) when `peakSingleBytes * poolSize` exceeds the configured budget.
+  - Before starting a batch, `useImageQueue` checks `isLargeFileStreamingCandidate()` (`>= 96 MB` file or `>= 256 MB` decoded pixel cache) and `estimateImageMemoryBytes()`, releasing extra workers and throttling concurrency down to `1` sequential streaming worker whenever large files or tight budgets require it.
   - After each batch completes, `releaseExtraWorkers()` terminates secondary workers beyond the primary worker to reclaim WASM heap memory.
   - Cancelling a batch triggers `AbortSignal` → `resetAllWorkers()`, terminating workers immediately.
 - **Error handling & OOM recovery**:
   - `formatReadableError()` translates ImageMagick exceptions (`NoDecodeDelegateForThisImageFormat`, `NoEncodeDelegateForThisImageFormat`, `MemoryAllocationFailed` / `OOM` / `memory access out of bounds` / `CacheResourcesExhausted`, dimension exceeded, corrupt image) into user-facing messages.
   - `worker.onerror` and `worker.onmessageerror` reject pending requests, terminate the crashed worker, and remove it from `this.slots` so subsequent jobs spawn a fresh worker cleanly without crashing the app.
-  - `readFileBytesSafely()` enforces `MAX_UPLOAD_BYTES` and catches `file.arrayBuffer()` allocation failures cleanly before messaging the worker.
 
 ## 5. UI Conventions
 

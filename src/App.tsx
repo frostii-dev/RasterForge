@@ -24,7 +24,9 @@ import {
   syncEngineMemoryLimit,
 } from './services/converterApi';
 import {
+  estimateBatchOutputSize,
   estimateImageMemoryBytes,
+  isLargeFileStreamingCandidate,
   MAX_UPLOAD_BYTES,
   MAX_WASM_DIMENSION,
 } from './lib/imageMath';
@@ -259,6 +261,26 @@ export default function App() {
       ...active.map((item) => estimateImageMemoryBytes(item.originalSize, item.inspection))
     );
   }, [queue.items, queue.selectedIds]);
+
+  const hasLargeStreamingFile = useMemo(() => {
+    const active = queue.selectedIds.size > 0
+      ? queue.items.filter((item) => queue.selectedIds.has(item.id) && item.status !== 'inspecting')
+      : queue.items.filter((item) => item.status !== 'inspecting');
+    return active.some((item) => isLargeFileStreamingCandidate(item.originalSize, item.inspection));
+  }, [queue.items, queue.selectedIds]);
+
+  const batchEstimate = useMemo(() => {
+    const ready = queue.items.filter((item) => item.status !== 'inspecting');
+    if (ready.length === 0) return null;
+    const targets =
+      queue.selectedIds.size > 0
+        ? ready.filter((item) => queue.selectedIds.has(item.id))
+        : ready.some((item) => item.status === 'queued')
+          ? ready.filter((item) => item.status === 'queued')
+          : ready;
+    if (targets.length === 0) return null;
+    return estimateBatchOutputSize(targets, settings, targetFormat?.maxDimension);
+  }, [queue.items, queue.selectedIds, settings, targetFormat?.maxDimension]);
 
   const sampleSourceDims = useMemo(() => {
     const active = queue.selectedIds.size > 0
@@ -617,6 +639,7 @@ export default function App() {
                     onClearSelection={queue.clearSelection}
                     onRemoveSelected={queue.removeSelected}
                     totalSavedBytes={counts.totalSavedBytes}
+                    batchEstimate={batchEstimate}
                     isConverting={queue.isConverting}
                     batchProgress={queue.batchProgress}
                     isZipping={queue.isZipping}
@@ -690,6 +713,8 @@ export default function App() {
                   queueCount={queue.items.filter((i) => i.status !== 'inspecting').length}
                   selectedCount={selectionStats.selectedReadyCount}
                   peakEstimatedMemoryBytes={peakEstimatedMemoryBytes}
+                  batchEstimate={batchEstimate}
+                  hasLargeStreamingFile={hasLargeStreamingFile}
                   sampleSourceDims={sampleSourceDims}
                   isConverting={queue.isConverting}
                   engineAvailable={engine?.available ?? false}
@@ -750,6 +775,8 @@ export default function App() {
               queueCount={queue.items.filter((i) => i.status !== 'inspecting').length}
               selectedCount={selectionStats.selectedReadyCount}
               peakEstimatedMemoryBytes={peakEstimatedMemoryBytes}
+              batchEstimate={batchEstimate}
+              hasLargeStreamingFile={hasLargeStreamingFile}
               sampleSourceDims={sampleSourceDims}
               isConverting={queue.isConverting}
               engineAvailable={engine?.available ?? false}

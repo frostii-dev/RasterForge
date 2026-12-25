@@ -1,7 +1,10 @@
 import type {
+  BatchSizeEstimate,
   ConversionPreset,
   ConversionSettings,
   ImageInspection,
+  OutputSizeEstimate,
+  QueueItem,
   ResizeMode,
 } from '../types/image';
 import {
@@ -18,6 +21,8 @@ export const MIN_MEMORY_LIMIT_MB = 256;
 export const DEFAULT_MEMORY_LIMIT_MB = 1024;
 export const MAX_MEMORY_LIMIT_MB = 4096;
 export const MEMORY_LIMIT_STEP_MB = 128;
+export const HEADER_PING_THRESHOLD_BYTES = 4 * 1024 * 1024; // 4 MB header-slice ping fast path
+export const LARGE_FILE_STREAM_THRESHOLD_BYTES = 96 * 1024 * 1024; // 96 MB sequential streaming mode
 
 export function getRecommendedMemoryLimitMb(): number {
   if (typeof navigator === 'undefined') return DEFAULT_MEMORY_LIMIT_MB;
@@ -76,6 +81,295 @@ export function assessMemoryUsage(
     ratio,
     isNearLimit: ratio >= 0.7 && ratio <= 1,
     exceedsLimit: ratio > 1,
+  };
+}
+
+export function isLargeFileStreamingCandidate(
+  fileSizeBytes: number,
+  inspection?: ImageInspection | null
+): boolean {
+  if (fileSizeBytes >= LARGE_FILE_STREAM_THRESHOLD_BYTES) {
+    return true;
+  }
+  if (inspection && inspection.width > 0 && inspection.height > 0) {
+    const frames = Math.max(1, Math.min(inspection.frameCount || 1, 16));
+    const decodedBytes = inspection.width * inspection.height * 4 * frames;
+    if (decodedBytes >= 256 * 1024 * 1024) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const SOURCE_BASELINE_BPP: Record<string, number> = {
+  avif: 0.9,
+  jxl: 1.1,
+  webp: 1.5,
+  jpg: 1.9,
+  jp2: 1.6,
+  heic: 1.0,
+  heif: 1.0,
+  gif: 2.8,
+  png: 5.5,
+  qoi: 7.5,
+  ico: 4.5,
+  tiff: 16,
+  bmp: 24,
+  tga: 24,
+  ppm: 24,
+  psd: 18,
+  hdr: 32,
+};
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function formatEstimatedDelta(deltaPercent: number): string {
+  if (!Number.isFinite(deltaPercent)) return '~0%';
+  const rounded = Math.round(deltaPercent);
+  if (rounded === 0) return '~0%';
+  return rounded < 0 ? `~${rounded}%` : `~+${rounded}%`;
+}
+
+/**
+ * Estimates output file size and min/max range before running conversion,
+ * accounting for target format, quality/lossless/compression level, pixel resize ratio,
+ * alpha preservation, metadata stripping, and source compressibility.
+ */
+export function estimateConvertedFileSize(
+  inputSizeBytes: number,
+  inspection: ImageInspection | null,
+  settings: ConversionSettings,
+  targetMaxDimension?: number
+): OutputSizeEstimate {
+  const safeInput = Math.max(0, Number.isFinite(inputSizeBytes) ? inputSizeBytes : 0);
+  if (safeInput === 0) {
+    return {
+      minBytes: 0,
+      expectedBytes: 0,
+      maxBytes: 0,
+      deltaPercent: 0,
+      isPassThrough: false,
+      confidence: 'low',
+    };
+  }
+
+  if (shouldSkipRecompression(inspection, settings)) {
+    return {
+      minBytes: safeInput,
+      expectedBytes: safeInput,
+      maxBytes: safeInput,
+      deltaPercent: 0,
+      isPassThrough: true,
+      confidence: 'high',
+    };
+  }
+
+  const targetFormat = normalizeFormatId(settings.outputFormat);
+  const quality = clampNumber(settings.quality, 1, 100);
+  const qNorm = quality / 100;
+  const compLevel = clampNumber(settings.compressionLevel, 0, 9);
+
+  if (!inspection || inspection.width <= 0 || inspection.height <= 0) {
+    const coarseRatioMap: Record<string, number> = {
+      avif: settings.lossless ? 1.4 : 0.28 + qNorm * 0.35,
+      jxl: settings.lossless ? 1.25 : 0.32 + qNorm * 0.4,
+      webp: settings.lossless ? 1.55 : 0.35 + qNorm * 0.45,
+      jpg: 0.4 + qNorm * 0.55,
+      jp2: 0.42 + qNorm * 0.55,
+      png: compLevel === 0 ? 4.5 : 1.6 - compLevel * 0.04,
+      qoi: 2.0,
+      gif: 0.9,
+      ico: 0.35,
+      bmp: 4.5,
+      tga: 4.5,
+      ppm: 4.5,
+      tiff: compLevel >= 5 ? 2.4 : 4.5,
+      hdr: 4.0,
+      pdf: 0.65 + qNorm * 0.6,
+    };
+    const ratio = coarseRatioMap[targetFormat] ?? 0.8;
+    const expectedBytes = Math.max(512, Math.round(safeInput * ratio));
+    const deltaPercent = ((expectedBytes - safeInput) / safeInput) * 100;
+    return {
+      minBytes: Math.max(512, Math.round(expectedBytes * 0.55)),
+      expectedBytes,
+      maxBytes: Math.max(512, Math.round(expectedBytes * 1.65)),
+      deltaPercent,
+      isPassThrough: false,
+      confidence: 'low',
+    };
+  }
+
+  const sourceFormat = normalizeFormatId(inspection.format);
+  const srcPixels = Math.max(1, inspection.width * inspection.height);
+  const dims =
+    settings.resizeMode !== 'none' || targetMaxDimension
+      ? calculateAspectDimensions(
+          inspection.width,
+          inspection.height,
+          settings.resizeMode,
+          settings.width,
+          settings.height,
+          {
+            lockAspectRatio: settings.lockAspectRatio,
+            noUpscale: settings.noUpscale,
+            maxDimension: targetMaxDimension,
+            fitMode: settings.resizeFitMode,
+          }
+        )
+      : { width: inspection.width, height: inspection.height };
+
+  const outPixels = Math.max(1, dims.width * dims.height);
+  const frames =
+    targetFormat === 'gif' && sourceFormat === 'gif'
+      ? Math.max(1, Math.min(inspection.frameCount || 1, 64))
+      : 1;
+  const frameWeight = frames > 1 ? 1 + (frames - 1) * 0.42 : 1;
+
+  const hasOutAlpha =
+    inspection.hasAlpha &&
+    settings.preserveTransparency &&
+    !['jpg', 'bmp', 'ppm', 'hdr'].includes(targetFormat);
+
+  const srcFramesWeight =
+    inspection.frameCount > 1 ? 1 + (Math.min(inspection.frameCount, 64) - 1) * 0.42 : 1;
+  const srcBpp = (safeInput * 8) / (srcPixels * srcFramesWeight);
+  const baselineBpp = SOURCE_BASELINE_BPP[sourceFormat] ?? 2.2;
+  const rawComplexity = clampNumber(srcBpp / baselineBpp, 0.45, 1.8);
+  const complexityFactor = 0.6 + 0.4 * rawComplexity;
+
+  let bpp = 1.4;
+  let spread = 0.28;
+  let deterministic = false;
+
+  if (targetFormat === 'avif') {
+    bpp = settings.lossless
+      ? 3.4 * complexityFactor * (hasOutAlpha ? 1.2 : 1)
+      : (0.1 + Math.pow(qNorm, 2.05) * 0.92) * complexityFactor * (hasOutAlpha ? 1.15 : 1);
+    spread = 0.3;
+  } else if (targetFormat === 'jxl') {
+    bpp = settings.lossless
+      ? 3.0 * complexityFactor * (hasOutAlpha ? 1.2 : 1)
+      : (0.13 + Math.pow(qNorm, 2.0) * 1.05) * complexityFactor * (hasOutAlpha ? 1.15 : 1);
+    spread = 0.28;
+  } else if (targetFormat === 'webp') {
+    bpp = settings.lossless
+      ? 4.2 * complexityFactor * (hasOutAlpha ? 1.22 : 1)
+      : (0.15 + Math.pow(qNorm, 2.0) * 1.25) * complexityFactor * (hasOutAlpha ? 1.18 : 1);
+    spread = 0.26;
+  } else if (targetFormat === 'jpg') {
+    bpp = (0.2 + Math.pow(qNorm, 1.85) * 1.75) * complexityFactor;
+    spread = 0.24;
+  } else if (targetFormat === 'jp2') {
+    bpp = (0.22 + Math.pow(qNorm, 1.8) * 1.65) * complexityFactor;
+    spread = 0.28;
+  } else if (targetFormat === 'png') {
+    if (compLevel === 0) {
+      bpp = hasOutAlpha ? 32 : 24;
+      spread = 0.06;
+      deterministic = true;
+    } else {
+      bpp = (hasOutAlpha ? 9.2 : 7.0) * (1.16 - compLevel * 0.032) * complexityFactor;
+      spread = 0.25;
+    }
+  } else if (targetFormat === 'qoi') {
+    bpp = (hasOutAlpha ? 10.2 : 8.0) * complexityFactor;
+    spread = 0.22;
+  } else if (targetFormat === 'gif') {
+    bpp = 2.9 * (0.75 + 0.25 * complexityFactor);
+    spread = 0.32;
+  } else if (targetFormat === 'ico') {
+    bpp = (hasOutAlpha ? 5.0 : 4.0) * complexityFactor;
+    spread = 0.26;
+  } else if (targetFormat === 'bmp' || targetFormat === 'tga' || targetFormat === 'ppm') {
+    bpp = hasOutAlpha && targetFormat === 'tga' ? 32 : 24;
+    spread = 0.05;
+    deterministic = true;
+  } else if (targetFormat === 'tiff') {
+    if (compLevel >= 5) {
+      bpp = (hasOutAlpha ? 15.5 : 11.8) * (0.78 + 0.22 * complexityFactor);
+      spread = 0.22;
+    } else {
+      bpp = hasOutAlpha ? 32 : 24;
+      spread = 0.05;
+      deterministic = true;
+    }
+  } else if (targetFormat === 'hdr') {
+    bpp = 32;
+    spread = 0.12;
+  } else if (targetFormat === 'pdf') {
+    bpp = (0.3 + Math.pow(qNorm, 1.8) * 1.9) * complexityFactor;
+    spread = 0.28;
+  }
+
+  const pixelPayloadBytes = (outPixels * frameWeight * bpp) / 8;
+  const headerBytes =
+    targetFormat === 'ico'
+      ? 1024
+      : targetFormat === 'pdf'
+        ? 4096
+        : settings.stripMetadata
+          ? settings.preserveColorProfile
+            ? 2048
+            : 512
+          : 16 * 1024;
+
+  const expectedBytes = Math.max(512, Math.round(pixelPayloadBytes + headerBytes));
+  const minBytes = Math.max(512, Math.round(expectedBytes * (1 - spread)));
+  const maxBytes = Math.max(minBytes, Math.round(expectedBytes * (1 + spread)));
+  const deltaPercent = ((expectedBytes - safeInput) / safeInput) * 100;
+
+  return {
+    minBytes,
+    expectedBytes,
+    maxBytes,
+    deltaPercent,
+    isPassThrough: false,
+    confidence: deterministic ? 'high' : 'medium',
+  };
+}
+
+export function estimateBatchOutputSize(
+  items: QueueItem[],
+  settings: ConversionSettings,
+  targetMaxDimension?: number
+): BatchSizeEstimate {
+  let totalInputBytes = 0;
+  let totalMinBytes = 0;
+  let totalExpectedBytes = 0;
+  let totalMaxBytes = 0;
+  let itemCount = 0;
+  let passThroughCount = 0;
+
+  for (const item of items) {
+    if (item.status === 'inspecting') continue;
+    const est = estimateConvertedFileSize(
+      item.originalSize,
+      item.inspection,
+      settings,
+      targetMaxDimension
+    );
+    totalInputBytes += item.originalSize;
+    totalMinBytes += est.minBytes;
+    totalExpectedBytes += est.expectedBytes;
+    totalMaxBytes += est.maxBytes;
+    itemCount += 1;
+    if (est.isPassThrough) passThroughCount += 1;
+  }
+
+  const deltaPercent =
+    totalInputBytes > 0 ? ((totalExpectedBytes - totalInputBytes) / totalInputBytes) * 100 : 0;
+
+  return {
+    totalInputBytes,
+    totalMinBytes,
+    totalExpectedBytes,
+    totalMaxBytes,
+    deltaPercent,
+    itemCount,
+    allPassThrough: itemCount > 0 && passThroughCount === itemCount,
   };
 }
 

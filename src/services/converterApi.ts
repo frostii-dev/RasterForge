@@ -5,6 +5,7 @@ import type {
   EngineInfo,
   EngineInitProgress,
   ImageInspection,
+  JobProgressInfo,
   QueueItem,
 } from '../types/image';
 import {
@@ -17,17 +18,10 @@ import {
 } from '../lib/imageMath';
 import { magickClient } from './magickClient';
 
-async function readFileBytesSafely(file: File): Promise<ArrayBuffer> {
+function validateFileSizeLimit(file: File): void {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error(
       `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} (1024 MB) browser processing limit.`
-    );
-  }
-  try {
-    return await file.arrayBuffer();
-  } catch {
-    throw new Error(
-      `Browser could not allocate memory to read "${file.name}" (${formatBytes(file.size)}). Close unused tabs or try a smaller file.`
     );
   }
 }
@@ -53,8 +47,8 @@ export async function inspectImageFile(
   file: File,
   memoryLimitMb?: number
 ): Promise<ImageInspection> {
-  const buffer = await readFileBytesSafely(file);
-  return magickClient.inspectBytes(buffer, file.name, memoryLimitMb);
+  validateFileSizeLimit(file);
+  return magickClient.inspectFile(file, memoryLimitMb);
 }
 
 export async function renderWasmPreview(
@@ -62,13 +56,8 @@ export async function renderWasmPreview(
   maxEdge = 1024,
   memoryLimitMb?: number
 ): Promise<string> {
-  const buffer = await readFileBytesSafely(file);
-  const previewBuffer = await magickClient.renderPreviewBytes(
-    buffer,
-    file.name,
-    maxEdge,
-    memoryLimitMb
-  );
+  validateFileSizeLimit(file);
+  const previewBuffer = await magickClient.renderPreviewFile(file, maxEdge, memoryLimitMb);
   const blob = new Blob([previewBuffer], { type: 'image/webp' });
   return URL.createObjectURL(blob);
 }
@@ -81,16 +70,25 @@ export async function convertImageFile(
   file: File,
   options: ConversionSettings & { customStem?: string },
   signal?: AbortSignal,
-  maxWorkers = 1
+  maxWorkers = 1,
+  inspection?: ImageInspection | null,
+  onProgress?: (progress: JobProgressInfo) => void
 ): Promise<ConversionResult> {
-  const buffer = await readFileBytesSafely(file);
-  const payload = await magickClient.convertBytes(buffer, file.name, options, signal, maxWorkers);
-  const blob = new Blob([payload.bytes], { type: payload.mimeType });
+  validateFileSizeLimit(file);
+  const payload = await magickClient.convertFile(file, options, {
+    signal,
+    maxWorkers,
+    inspection,
+    onProgress,
+  });
+  const blob: Blob = payload.passThroughOriginalFile
+    ? file
+    : new Blob([payload.bytes], { type: payload.mimeType });
   const browserPreviewable = isBrowserPreviewableFormat(payload.format);
   let url: string | null = null;
   let previewIsWasm = false;
 
-  if (browserPreviewable) {
+  if (browserPreviewable && blob.size <= 256 * 1024 * 1024) {
     url = URL.createObjectURL(blob);
   } else if (payload.previewBytes && payload.previewBytes.byteLength > 0) {
     url = URL.createObjectURL(new Blob([payload.previewBytes], { type: 'image/webp' }));

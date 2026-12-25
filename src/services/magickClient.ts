@@ -3,12 +3,14 @@ import type {
   EngineInfo,
   EngineInitProgress,
   ImageInspection,
+  JobProgressInfo,
 } from '../types/image';
 import { clampMemoryLimitMb, DEFAULT_MEMORY_LIMIT_MB } from '../lib/imageMath';
 
 interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason?: unknown) => void;
+  onProgress?: (progress: JobProgressInfo) => void;
 }
 
 interface WorkerConvertResponse {
@@ -22,10 +24,12 @@ interface WorkerConvertResponse {
   size: number;
   durationMs: number;
   skippedReencode: boolean;
+  passThroughOriginalFile?: boolean;
 }
 
 type WorkerMessage =
   | { type: 'initProgress'; progress: EngineInitProgress }
+  | { type: 'jobProgress'; id: number; progress: JobProgressInfo }
   | { type: 'response'; id: number; ok: true; payload: unknown }
   | { type: 'response'; id: number; ok: false; error: string };
 
@@ -96,6 +100,11 @@ class MagickWasmClient {
         if (slot.isPrimary) {
           this.setProgress(msg.progress);
         }
+        return;
+      }
+      if (msg.type === 'jobProgress') {
+        const entry = slot.pending.get(msg.id);
+        entry?.onProgress?.(msg.progress);
         return;
       }
       if (msg.type === 'response') {
@@ -176,7 +185,8 @@ class MagickWasmClient {
     slot: WorkerSlot,
     message: Record<string, unknown>,
     transfer: Transferable[] = [],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onProgress?: (progress: JobProgressInfo) => void
   ): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(new DOMException('Conversion cancelled.', 'AbortError'));
@@ -207,6 +217,7 @@ class MagickWasmClient {
           signal?.removeEventListener('abort', onAbort);
           reject(reason);
         },
+        onProgress,
       });
 
       try {
@@ -287,6 +298,18 @@ class MagickWasmClient {
     });
   }
 
+  async inspectFile(
+    file: File,
+    memoryLimitMb = this.currentMemoryLimitMb
+  ): Promise<ImageInspection> {
+    return this.sendToSlot<ImageInspection>(this.ensurePrimarySlot(), {
+      type: 'inspect',
+      file,
+      filename: file.name,
+      memoryLimitMb: clampMemoryLimitMb(memoryLimitMb),
+    });
+  }
+
   async inspectBytes(
     bytes: ArrayBuffer,
     filename: string,
@@ -297,6 +320,21 @@ class MagickWasmClient {
       { type: 'inspect', bytes, filename, memoryLimitMb: clampMemoryLimitMb(memoryLimitMb) },
       [bytes]
     );
+  }
+
+  async renderPreviewFile(
+    file: File,
+    maxEdge = 1024,
+    memoryLimitMb = this.currentMemoryLimitMb
+  ): Promise<ArrayBuffer> {
+    const res = await this.sendToSlot<{ bytes: ArrayBuffer }>(this.ensurePrimarySlot(), {
+      type: 'preview',
+      file,
+      filename: file.name,
+      maxEdge,
+      memoryLimitMb: clampMemoryLimitMb(memoryLimitMb),
+    });
+    return res.bytes;
   }
 
   async renderPreviewBytes(
@@ -311,6 +349,35 @@ class MagickWasmClient {
       [bytes]
     );
     return res.bytes;
+  }
+
+  async convertFile(
+    file: File,
+    options: ConversionSettings & { customStem?: string },
+    config: {
+      signal?: AbortSignal;
+      maxWorkers?: number;
+      inspection?: ImageInspection | null;
+      onProgress?: (progress: JobProgressInfo) => void;
+    } = {}
+  ): Promise<WorkerConvertResponse> {
+    const slot = this.pickSlot(config.maxWorkers ?? 1);
+    return this.sendToSlot<WorkerConvertResponse>(
+      slot,
+      {
+        type: 'convert',
+        file,
+        filename: file.name,
+        inspection: config.inspection ?? null,
+        options: {
+          ...options,
+          memoryLimitMb: clampMemoryLimitMb(options.memoryLimitMb ?? this.currentMemoryLimitMb),
+        },
+      },
+      [],
+      config.signal,
+      config.onProgress
+    );
   }
 
   async convertBytes(
