@@ -14,8 +14,14 @@ function normalizeBasePath(raw?: string): string | null {
 }
 
 export default defineConfig(() => {
+  // Support GitHub Pages project subpaths (/repo/), user/org sites (/), or explicit VITE_BASE_PATH
+  const explicitBase = normalizeBasePath(process.env.VITE_BASE_PATH);
+  const [owner = 'frostii-dev', repoName = 'RasterForge'] = (process.env.GITHUB_REPOSITORY ?? '').split('/');
+  const isUserSite = Boolean(owner && repoName && repoName.toLowerCase() === `${owner.toLowerCase()}.github.io`);
+  const base = explicitBase ?? (repoName && !isUserSite ? `/${repoName}/` : '/');
+
   return {
-    base: "/RasterForge/",
+    base,
     plugins: [
       react(),
       tailwindcss(),
