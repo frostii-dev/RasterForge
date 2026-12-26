@@ -174,10 +174,8 @@ npm run clean
 
 **Static hosting & GitHub Pages**
 - `bun run build` (or `npm run build`) produces a fully static site in `dist/` containing `index.html`, `404.html` (SPA fallback copy of `index.html`), `.nojekyll`, `manifest.webmanifest`, `sw.js`, `workbox-*.js`, `public/` icons, `dist/assets/` (including `magick-*.wasm`, `magick.worker-*.js`, and hashed sample images), and `dist/src/assets/images/`.
-- **Base-path configuration**: `vite.config.ts` resolves `base` automatically via `normalizeBasePath()`:
-  - Uses `process.env.VITE_BASE_PATH` when set (e.g., `VITE_BASE_PATH=/<repo>/ bun run build`).
-  - Otherwise inspects `process.env.GITHUB_REPOSITORY` (`/` for `<owner>.github.io` user/org sites, or `/<repo>/` for project Pages).
-  - Defaults to `/` for local builds and root-domain hosting.
+- **Base-path configuration**: `vite.config.ts` uses a straightforward Vite `base` setting (`mode === 'production' ? process.env.VITE_BASE_PATH || '/RasterForge/' : '/'`) so dev (`http://localhost:3000/`) runs at `/` while production builds target the configured repository subpath (or can be edited directly in `vite.config.ts` or overridden via `VITE_BASE_PATH`).
+- **Manual `gh-pages` deploy**: `package.json` includes `homepage`, `predeploy`, and `deploy` (`gh-pages -d dist`) scripts for direct publishing from local builds.
 - **Subpath-safe assets**:
   - `index.html` references `%BASE_URL%icon.svg` and `%BASE_URL%apple-touch-icon.png`.
   - `vite.config.ts` aligns `VitePWA` manifest `id`, `start_url`, `scope`, and `icons` with `base`.
@@ -186,7 +184,7 @@ npm run clean
 - **GitHub Actions (`.github/workflows/deploy.yml`)**:
   - Triggers automatically on pushes to `main` and manually via `workflow_dispatch`.
   - Uses `oven-sh/setup-bun@v2` + `bun install --frozen-lockfile` (matching `bun.lock`), runs `bun run lint` and `bun x tsx --test src/lib/fileIntake.test.ts src/lib/imageMath.test.ts src/lib/resizePresets.test.ts`, resolves `VITE_BASE_PATH` from `actions/configure-pages@v5`, builds `dist/`, uploads with `actions/upload-pages-artifact@v3`, and deploys with `actions/deploy-pages@v4`.
-- **Manual GitHub setup**: In `github.com/<owner>/<repo>`, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions** before pushing `main`.
+- **Manual GitHub setup**: In `github.com/<owner>/<repo>`, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions** (or the `gh-pages` branch if deploying via `npm run deploy`).
 - **Note**: File System Access API (`showDirectoryPicker`) requires a secure context (`https://` or `localhost`) and may be blocked inside cross-origin iframes (the app falls back to guiding users toward Download ZIP).
 
 ## 7. Development Guidelines

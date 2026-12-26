@@ -5,20 +5,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-function normalizeBasePath(raw?: string): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === '/') return '/';
-  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
-}
-
-export default defineConfig(() => {
-  // Support GitHub Pages project subpaths (/repo/), user/org sites (/), or explicit VITE_BASE_PATH
-  const explicitBase = normalizeBasePath(process.env.VITE_BASE_PATH);
-  const [owner = 'frostii-dev', repoName = 'RasterForge'] = (process.env.GITHUB_REPOSITORY ?? '').split('/');
-  const isUserSite = Boolean(owner && repoName && repoName.toLowerCase() === `${owner.toLowerCase()}.github.io`);
-  const base = explicitBase ?? (repoName && !isUserSite ? `/${repoName}/` : '/');
+export default defineConfig(({mode}) => {
+  // Set your GitHub Pages base path here (e.g. '/RasterForge/' or '/' for a root domain)
+  const base =
+    mode === 'production' ? process.env.VITE_BASE_PATH || '/RasterForge/' : '/';
 
   return {
     base,
