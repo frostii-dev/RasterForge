@@ -519,15 +519,11 @@ export function useImageQueue(maxDimension = 32000, memoryLimitMb = 1024) {
         toast.info(
           'Large file detected — streaming 1 image at a time to keep memory usage low.'
         );
-      } else if (poolSize > 1 && peakSingleBytes * poolSize > settings.memoryLimitMb * 1024 * 1024) {
-        poolSize = Math.max(1, Math.floor((settings.memoryLimitMb * 1024 * 1024) / Math.max(peakSingleBytes, 1)));
+      } else if (poolSize > 1 && singleAssessment.ratio * poolSize > 1) {
+        poolSize = Math.max(1, Math.floor(1 / singleAssessment.ratio));
         releaseExtraWorkers();
         toast.warning(
           `Running ${poolSize} worker${poolSize === 1 ? '' : 's'} at a time to stay within your ${settings.memoryLimitMb} MB memory budget.`
-        );
-      } else if (singleAssessment.exceedsLimit) {
-        toast.warning(
-          `Largest image is estimated around ${formatBytes(peakSingleBytes)}, above your ${settings.memoryLimitMb} MB memory limit.`
         );
       }
 

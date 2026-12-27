@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "react-example",
+      "name": "rasterforge",
       "dependencies": {
         "@google/genai": "^2.4.0",
         "@imagemagick/magick-wasm": "^0.0.47",

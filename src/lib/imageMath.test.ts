@@ -17,9 +17,6 @@ import {
   clampMemoryLimitMb,
   estimateImageMemoryBytes,
   assessMemoryUsage,
-  estimateConvertedFileSize,
-  estimateBatchOutputSize,
-  formatEstimatedDelta,
   isLargeFileStreamingCandidate,
   LARGE_FILE_STREAM_THRESHOLD_BYTES,
   MAX_UPLOAD_BYTES,
@@ -28,7 +25,6 @@ import {
   BUILT_IN_PRESETS,
   DEFAULT_CONVERSION_SETTINGS,
 } from './imageMath';
-import type { QueueItem } from '../types/image';
 
 test('formatBytes formats byte sizes cleanly', () => {
   assert.equal(formatBytes(0), '0 B');
@@ -138,7 +134,7 @@ test('validateConversionSettings flags invalid bounds and colors', () => {
   assert.equal(errors.length, 5);
 });
 
-test('memory budget helpers enforce 1 GB upload cap, clamping, and risk assessment', () => {
+test('memory budget helpers enforce upload caps, clamping, and working-memory requirements', () => {
   assert.equal(MAX_UPLOAD_BYTES, 1024 * 1024 * 1024);
   assert.equal(clampMemoryLimitMb(10), MIN_MEMORY_LIMIT_MB);
   assert.equal(clampMemoryLimitMb(99999), MAX_MEMORY_LIMIT_MB);
@@ -154,11 +150,10 @@ test('memory budget helpers enforce 1 GB upload cap, clamping, and risk assessme
     bitDepth: 8,
     frameCount: 1,
   });
-  const assessedTight = assessMemoryUsage(huge, 512);
-  assert.equal(assessedTight.exceedsLimit, true);
-
-  const assessedGenerous = assessMemoryUsage(huge, 2048);
-  assert.equal(assessedGenerous.exceedsLimit, false);
+  assert.ok(huge > 40 * 1024 * 1024);
+  assert.equal(assessMemoryUsage(huge, 512).exceedsLimit, true);
+  assert.equal(assessMemoryUsage(huge, 2048).exceedsLimit, false);
+  assert.equal(estimateImageMemoryBytes(0), 32 * 1024 * 1024);
 });
 
 test('shouldSkipRecompression detects unchanged pass-through conversions', () => {
@@ -205,101 +200,6 @@ test('areSettingsEqual matches presets case-insensitively on hex colors', () => 
   const base = BUILT_IN_PRESETS[3].settings;
   assert.equal(areSettingsEqual(base, { ...base, backgroundColor: '#ffffff' }), true);
   assert.equal(areSettingsEqual(base, { ...base, quality: base.quality - 5 }), false);
-});
-
-test('estimateConvertedFileSize scales realistically by format, quality, resize, and pass-through', () => {
-  const inspection = {
-    format: 'jpg',
-    mimeType: 'image/jpeg',
-    width: 1600,
-    height: 1200,
-    hasAlpha: false,
-    colorSpace: 'sRGB',
-    bitDepth: 8,
-    frameCount: 1,
-  };
-  const inputBytes = 900 * 1024;
-
-  const webpLow = estimateConvertedFileSize(inputBytes, inspection, {
-    ...DEFAULT_CONVERSION_SETTINGS,
-    outputFormat: 'webp',
-    quality: 50,
-  });
-  const webpHigh = estimateConvertedFileSize(inputBytes, inspection, {
-    ...DEFAULT_CONVERSION_SETTINGS,
-    outputFormat: 'webp',
-    quality: 95,
-  });
-  const avif = estimateConvertedFileSize(inputBytes, inspection, {
-    ...DEFAULT_CONVERSION_SETTINGS,
-    outputFormat: 'avif',
-    quality: 65,
-  });
-  const resized = estimateConvertedFileSize(inputBytes, inspection, {
-    ...DEFAULT_CONVERSION_SETTINGS,
-    outputFormat: 'webp',
-    quality: 82,
-    resizeMode: 'width',
-    width: 800,
-  });
-  const pngLossless = estimateConvertedFileSize(inputBytes, inspection, {
-    ...DEFAULT_CONVERSION_SETTINGS,
-    outputFormat: 'png',
-    compressionLevel: 6,
-  });
-  const passThrough = estimateConvertedFileSize(inputBytes, inspection, {
-    ...DEFAULT_CONVERSION_SETTINGS,
-    outputFormat: 'jpg',
-    skipUnchanged: true,
-    stripMetadata: false,
-  });
-
-  assert.ok(webpLow.expectedBytes < webpHigh.expectedBytes);
-  assert.ok(webpLow.minBytes <= webpLow.expectedBytes && webpLow.expectedBytes <= webpLow.maxBytes);
-  assert.ok(avif.expectedBytes < webpHigh.expectedBytes);
-  assert.ok(resized.expectedBytes < webpHigh.expectedBytes);
-  assert.ok(pngLossless.expectedBytes > webpHigh.expectedBytes);
-  assert.equal(passThrough.isPassThrough, true);
-  assert.equal(passThrough.expectedBytes, inputBytes);
-  assert.equal(passThrough.deltaPercent, 0);
-  assert.equal(formatEstimatedDelta(-42.4), '~-42%');
-  assert.equal(formatEstimatedDelta(18.7), '~+19%');
-});
-
-test('estimateBatchOutputSize aggregates candidate items cleanly', () => {
-  const mkItem = (id: string, size: number, status: QueueItem['status']): QueueItem => ({
-    id,
-    file: new File([], `${id}.jpg`),
-    originalName: `${id}.jpg`,
-    relativeDir: '',
-    customStem: id,
-    originalSize: size,
-    previewUrl: null,
-    inspection: {
-      format: 'jpg',
-      mimeType: 'image/jpeg',
-      width: 1200,
-      height: 800,
-      hasAlpha: false,
-      colorSpace: 'sRGB',
-      bitDepth: 8,
-      frameCount: 1,
-    },
-    status,
-    error: null,
-    result: null,
-    addedAt: 0,
-  });
-
-  const batch = estimateBatchOutputSize(
-    [mkItem('a', 800_000, 'queued'), mkItem('b', 600_000, 'queued'), mkItem('c', 500_000, 'inspecting')],
-    { ...DEFAULT_CONVERSION_SETTINGS, outputFormat: 'webp', quality: 82 }
-  );
-  assert.equal(batch.itemCount, 2);
-  assert.equal(batch.totalInputBytes, 1_400_000);
-  assert.ok(batch.totalMinBytes < batch.totalExpectedBytes);
-  assert.ok(batch.totalExpectedBytes < batch.totalMaxBytes);
-  assert.ok(batch.deltaPercent < 0);
 });
 
 test('isLargeFileStreamingCandidate triggers on large file sizes or huge pixel dimensions', () => {

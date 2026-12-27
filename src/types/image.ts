@@ -59,25 +59,6 @@ export interface JobProgressInfo {
   totalBytes?: number;
 }
 
-export interface OutputSizeEstimate {
-  minBytes: number;
-  expectedBytes: number;
-  maxBytes: number;
-  deltaPercent: number;
-  isPassThrough: boolean;
-  confidence: 'high' | 'medium' | 'low';
-}
-
-export interface BatchSizeEstimate {
-  totalInputBytes: number;
-  totalMinBytes: number;
-  totalExpectedBytes: number;
-  totalMaxBytes: number;
-  deltaPercent: number;
-  itemCount: number;
-  allPassThrough: boolean;
-}
-
 export interface EngineInfo {
   available: boolean;
   mode: 'wasm';

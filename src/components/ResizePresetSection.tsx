@@ -26,7 +26,6 @@ import {
 } from './ui/select';
 import { Switch } from './ui/switch';
 import type { ConversionSettings, ResizeMode } from '../types/image';
-import { formatBytes } from '../lib/imageMath';
 import {
   assessResizeEffect,
   clampDpi,
@@ -253,13 +252,6 @@ export function ResizePresetSection({
     targetH > 0 &&
     (settings.resizeMode === 'contain' || settings.resizeMode === 'exact');
 
-  const estimatedTargetBytes = useMemo(() => {
-    if (!showBoxControls) return 0;
-    return targetW * targetH * 4 * 2.5 + 32 * 1024 * 1024;
-  }, [showBoxControls, targetW, targetH]);
-
-  const budgetBytes = settings.memoryLimitMb * 1024 * 1024;
-  const exceedsMemory = estimatedTargetBytes > budgetBytes;
   const exceedsDimension =
     (settings.width !== null && settings.width > effectiveMaxDim) ||
     (settings.height !== null && settings.height > effectiveMaxDim);
@@ -835,8 +827,8 @@ export function ResizePresetSection({
         </div>
       )}
 
-      {/* Dimension / memory validation warning */}
-      {isActive && (exceedsDimension || exceedsMemory) && (
+      {/* Dimension validation warning */}
+      {isActive && exceedsDimension && (
         <div
           role="status"
           className={cn(
@@ -848,9 +840,7 @@ export function ResizePresetSection({
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
           <span>
-            {exceedsDimension
-              ? `Target exceeds the ${effectiveMaxDim.toLocaleString()} px limit. Lower DPI or choose a smaller size.`
-              : `Target buffer (~${formatBytes(estimatedTargetBytes)}) exceeds your ${settings.memoryLimitMb} MB memory limit. Lower DPI or raise the budget in Settings.`}
+            Target exceeds the {effectiveMaxDim.toLocaleString()} px limit. Lower DPI or choose a smaller size.
           </span>
         </div>
       )}

@@ -33,3 +33,13 @@ Formats are detected dynamically from `@imagemagick/magick-wasm` (`278` coders r
 - **ICO sizing**: Windows icon outputs are capped at `256×256 px` to satisfy the ICO specification.
 - **Memory & dimension guards**: Single files are guarded at `1 GB (1024 MB)`, dimensions at `32000 px`, with a user-configurable ImageMagick memory budget (256 MB–4096 MB) and automatic batch throttling to prevent tab crashes.
 - **ZIP archives**: Generated client-side using `STORE` mode (no redundant double-compression) with case-insensitive filename deduplication and preserved subfolder hierarchy.
+
+## License
+
+Copyright © 2026 **frostii-dev**.
+
+RasterForge is free software licensed under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full license text and the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) for details.
+
+You may use, study, modify, and distribute RasterForge, including commercially, provided you comply with the GPL. When distributing the software, you must provide the corresponding source code and preserve the applicable license notices.
+
+This license applies to RasterForge's original source code. Third-party components and dependencies, including ImageMagick WebAssembly, remain subject to their own licenses.
