@@ -22,9 +22,7 @@ import {
   buildOutputFilename,
   calculateAspectDimensions,
   calculateSavings,
-  estimateConvertedFileSize,
   formatBytes,
-  formatEstimatedDelta,
 } from '../lib/imageMath';
 import { cn } from '../lib/utils';
 
@@ -85,16 +83,6 @@ export function QueueRow({
         )
       : { width: item.inspection.width, height: item.inspection.height }
     : null;
-
-  const sizeEstimate =
-    item.status === 'queued'
-      ? estimateConvertedFileSize(
-          item.originalSize,
-          item.inspection,
-          settings,
-          targetFormat?.maxDimension
-        )
-      : null;
 
   const savings = item.result ? calculateSavings(item.originalSize, item.result.size) : null;
 
@@ -289,7 +277,7 @@ export function QueueRow({
                   </>
                 )}
               </>
-            ) : sizeEstimate && item.status === 'queued' ? (
+            ) : item.status === 'queued' ? (
               <>
                 <ArrowRight className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
                 <span className="uppercase">{ext}</span>
@@ -300,29 +288,6 @@ export function QueueRow({
                       {targetDims.width} × {targetDims.height}
                     </span>
                   </>
-                )}
-                <span aria-hidden="true" className="text-border">·</span>
-                {sizeEstimate.isPassThrough ? (
-                  <span className="font-sans text-muted-foreground">Pass-through</span>
-                ) : (
-                  <span
-                    title={`Estimated range: ${formatBytes(sizeEstimate.minBytes)} – ${formatBytes(sizeEstimate.maxBytes)}`}
-                    className="inline-flex items-center gap-1.5"
-                  >
-                    <span>~{formatBytes(sizeEstimate.expectedBytes)}</span>
-                    <span
-                      className={cn(
-                        'font-medium',
-                        sizeEstimate.deltaPercent <= -2
-                          ? 'text-lime-700/90 dark:text-lime-400/90'
-                          : sizeEstimate.deltaPercent >= 5
-                            ? 'text-amber-700/90 dark:text-amber-400/90'
-                            : 'text-muted-foreground'
-                      )}
-                    >
-                      {formatEstimatedDelta(sizeEstimate.deltaPercent)}
-                    </span>
-                  </span>
                 )}
               </>
             ) : null}

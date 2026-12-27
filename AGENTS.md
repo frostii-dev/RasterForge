@@ -95,7 +95,7 @@ npm run clean
     │   ├── useOnlineStatus.ts  # navigator.onLine listener
     │   └── usePWAInstall.ts    # beforeinstallprompt handling
     ├── lib/
-    │   ├── imageMath.ts        # Pure limits, memory estimation, resize, filename/ZIP helpers
+    │   ├── imageMath.ts        # Pure limits, memory safety, resize, filename/ZIP helpers
     │   ├── imageMath.test.ts   # node:test unit tests for imageMath.ts
     │   ├── resizePresets.ts    # Centralized print/photo/screen/social presets & DPI/fit math
     │   ├── resizePresets.test.ts # node:test unit tests for resizePresets.ts
@@ -136,13 +136,13 @@ npm run clean
   - **Inspect**: Files over `4 MB` (`HEADER_PING_THRESHOLD_BYTES`) first probe bounded `1 MB` / `4 MB` header slices with `MagickImageCollection.ping()` before falling back to full streaming + `ImageMagick.read()`, keeping inspection RAM under a few MB even on multi-hundred-MB files.
   - **Previews**: Non-browser-native formats (except PDF) are rendered to <=`1024 px` WebP previews in WASM (auto-skipped for source files >`256 MB` or outputs >`128 MB` to protect RAM).
   - **Convert**: Pass-through unchanged files (`skipUnchanged`) bypass full reads and wrap the original `File` directly as `Blob` (0 bytes copied). All re-encodings run inside `ImageMagick.read()` (or `ImageMagick.readCollection()` for multi-frame animated GIF → GIF) so native handles auto-dispose, copying output bytes out before freeing input references.
-  - **Pre-batch size estimation**: `estimateConvertedFileSize()` and `estimateBatchOutputSize()` in `src/lib/imageMath.ts` estimate expected output size, range, and percentage savings per row and across the batch before running conversion.
+  - **Conversion contract (ongoing)**: Never perform output-size estimation before conversion or introduce estimated output-size displays, warnings, or preliminary estimation steps in future implementations. Start conversion immediately when requested. Continue to report actual output file size after conversion, and preserve memory limits, input validation, OOM handling, and conversion progress reporting.
   - **ICC profile preservation**: When `stripMetadata` and `preserveColorProfile` are both enabled, `img.getColorProfile()` bytes are cloned out of the WASM heap *before* `img.strip()` and re-attached via `img.setProfile()`.
 - **Limits & memory management**:
   - Constants in `src/lib/imageMath.ts`: `MAX_UPLOAD_BYTES = 1024 * 1024 * 1024` (1 GB), `MAX_WASM_DIMENSION = 32000`, `HEADER_PING_THRESHOLD_BYTES = 4 MB`, `LARGE_FILE_STREAM_THRESHOLD_BYTES = 96 MB`, `MIN_MEMORY_LIMIT_MB = 256`, `DEFAULT_MEMORY_LIMIT_MB = 1024`, `MAX_MEMORY_LIMIT_MB = 4096`, `MEMORY_LIMIT_STEP_MB = 128`.
   - `applySafeResourceLimits()` sets `ResourceLimits.width`, `height`, `area` (scaled to budget, min 256 MP), `memory`, `maxMemoryRequest`, `disk = 0n`, and `listLength = 256n`.
   - `syncEngineMemoryLimit()` updates all live workers when the user changes the Settings memory slider/input.
-  - Before starting a batch, `useImageQueue` checks `isLargeFileStreamingCandidate()` (`>= 96 MB` file or `>= 256 MB` decoded pixel cache) and `estimateImageMemoryBytes()`, releasing extra workers and throttling concurrency down to `1` sequential streaming worker whenever large files or tight budgets require it.
+  - Before starting a batch, `useImageQueue` checks `isLargeFileStreamingCandidate()` (`>= 96 MB` file or `>= 256 MB` decoded pixel cache) and uses the memory-only `estimateImageMemoryBytes()` / `assessMemoryUsage()` helpers solely to select a safe worker count.
   - After each batch completes, `releaseExtraWorkers()` terminates secondary workers beyond the primary worker to reclaim WASM heap memory.
   - Cancelling a batch triggers `AbortSignal` → `resetAllWorkers()`, terminating workers immediately.
 - **Error handling & OOM recovery**:
