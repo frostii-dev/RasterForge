@@ -122,7 +122,7 @@ export function SettingsPanel({
               <button
                 type="button"
                 onClick={() => setSavingPreset(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-none"
               >
                 <Plus className="h-3 w-3" />
                 Save current
@@ -182,7 +182,7 @@ export function SettingsPanel({
                 <div
                   key={preset.id}
                   className={cn(
-                    'inline-flex items-center rounded-md border text-[11px] font-medium transition-colors',
+                    'inline-flex items-center rounded-none border text-[11px] font-medium transition-colors',
                     isActive
                       ? 'border-primary bg-accent text-accent-foreground'
                       : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -191,7 +191,7 @@ export function SettingsPanel({
                   <button
                     type="button"
                     onClick={() => onApplyPreset(preset)}
-                    className="px-2 py-1 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-l-md"
+                    className="px-2 py-1 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-none"
                   >
                     {preset.name}
                   </button>
@@ -201,7 +201,7 @@ export function SettingsPanel({
                       onClick={() => onDeletePreset(preset.id)}
                       aria-label={`Delete preset ${preset.name}`}
                       title={`Delete ${preset.name}`}
-                      className="pr-1.5 pl-0.5 py-1 text-muted-foreground hover:text-destructive cursor-pointer rounded-r-md"
+                      className="pr-1.5 pl-0.5 py-1 text-muted-foreground hover:text-destructive cursor-pointer rounded-none"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -311,7 +311,7 @@ export function SettingsPanel({
                     type="button"
                     onClick={() => onChange({ quality: preset.value })}
                     className={cn(
-                      'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                      'rounded-none border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
                       settings.quality === preset.value
                         ? 'border-primary bg-accent text-accent-foreground'
                         : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -400,7 +400,7 @@ export function SettingsPanel({
                   aria-label="Pick matte background color"
                   value={isValidHexColor(settings.backgroundColor) ? settings.backgroundColor : '#FFFFFF'}
                   onChange={(e) => onChange({ backgroundColor: e.target.value.toUpperCase() })}
-                  className="h-9 w-10 shrink-0 rounded-md border border-input bg-card p-1 cursor-pointer"
+                  className="h-9 w-10 shrink-0 rounded-none border border-input bg-card p-1 cursor-pointer"
                 />
                 <Input
                   id="bg-color-input"
@@ -418,7 +418,7 @@ export function SettingsPanel({
                     onClick={() => onChange({ backgroundColor: hex })}
                     aria-label={`Set background to ${hex}`}
                     className={cn(
-                      'h-5 w-5 rounded border transition-transform cursor-pointer',
+                      'h-5 w-5 rounded-none border transition-transform cursor-pointer',
                       settings.backgroundColor.toUpperCase() === hex
                         ? 'border-primary ring-1 ring-primary scale-105'
                         : 'border-border'
@@ -547,7 +547,7 @@ export function SettingsPanel({
                   onClick={() => onChange({ parallelWorkers: count })}
                   aria-pressed={settings.parallelWorkers === count}
                   className={cn(
-                    'rounded-md border px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-[background-color,border-color,color,transform] duration-150 active:scale-95 cursor-pointer',
+                    'rounded-none border px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-[background-color,border-color,color,transform] duration-150 active:scale-95 cursor-pointer',
                     settings.parallelWorkers === count
                       ? 'border-primary bg-accent text-accent-foreground'
                       : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -624,7 +624,7 @@ export function SettingsPanel({
         {validationErrors.length > 0 && (
           <div
             role="alert"
-            className="rp-fade-in rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive space-y-1"
+            className="rp-fade-in rounded-none border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive space-y-1"
           >
             {validationErrors.map((err) => (
               <p key={err}>{err}</p>

@@ -127,7 +127,7 @@ export function QueueRow({
           onClick={() => onCompare(item)}
           disabled={item.status === 'inspecting'}
           aria-label={`Inspect ${item.originalName}`}
-          className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-border checkerboard flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+          className="relative h-12 w-12 shrink-0 overflow-hidden rounded-none border border-border checkerboard flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
         >
           {item.previewUrl && !thumbFailed ? (
             <img
@@ -205,7 +205,7 @@ export function QueueRow({
                   onClick={startEdit}
                   aria-label={`Rename output for ${item.originalName}`}
                   title="Edit output filename"
-                  className="shrink-0 rounded p-1 text-muted-foreground opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-muted hover:text-foreground transition-opacity cursor-pointer"
+                  className="shrink-0 rounded-none p-1 text-muted-foreground opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-muted hover:text-foreground transition-opacity cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" />
                 </button>

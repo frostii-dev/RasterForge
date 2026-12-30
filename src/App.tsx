@@ -699,7 +699,7 @@ export default function App() {
             {/* Global Drop Overlay when queue is non-empty */}
             {isDragActive && queue.items.length > 0 && (
               <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-background/80 backdrop-blur-[2px]">
-                <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary bg-card px-10 py-8 shadow-lg">
+                <div className="flex flex-col items-center gap-2 rounded-none border-2 border-dashed border-primary bg-card px-10 py-8 shadow-lg">
                   <Upload className="h-6 w-6 text-primary" />
                   <p className="text-sm font-semibold text-foreground">
                     Drop images or folders to append to queue

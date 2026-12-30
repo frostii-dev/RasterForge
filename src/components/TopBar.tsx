@@ -39,7 +39,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onViewChange('queue')}
-            className="text-base font-semibold tracking-tight text-foreground whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            className="text-base font-semibold tracking-tight text-foreground whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-none"
           >
             Raster Forge
           </button>
@@ -54,7 +54,7 @@ export function TopBar({
                   onClick={() => onViewChange(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'relative py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm',
+                    'relative py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-none',
                     isActive
                       ? 'text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -146,7 +146,7 @@ export function TopBar({
               onClick={() => onViewChange(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex-1 rounded-md py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex-1 rounded-none py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isActive
                   ? 'bg-muted text-foreground'
                   : 'text-muted-foreground hover:text-foreground'

@@ -57,7 +57,7 @@ export function CompareModal({ item, onClose, onDownload }: CompareModalProps) {
         {/* Visual Stage */}
         <div
           className={cn(
-            'relative flex-1 min-h-0 w-full overflow-hidden rounded-lg border border-border select-none',
+            'relative flex-1 min-h-0 w-full overflow-hidden rounded-none border border-border select-none',
             item.inspection?.hasAlpha ? 'checkerboard' : 'bg-background'
           )}
         >
@@ -94,17 +94,17 @@ export function CompareModal({ item, onClose, onDownload }: CompareModalProps) {
                 className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_8px_rgba(0,0,0,0.45)] pointer-events-none"
                 style={{ left: `${splitPercent}%` }}
               >
-                <div className="absolute top-1/2 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-md">
+                <div className="rf-circle absolute top-1/2 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-md">
                   <MoveHorizontal className="h-4 w-4" />
                 </div>
               </div>
 
               {/* Side Labels */}
-              <span className="pointer-events-none absolute left-3 top-3 rounded bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px]">
+              <span className="pointer-events-none absolute left-3 top-3 rounded-none bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px]">
                 Original · {item.inspection?.format.toUpperCase()}
                 {item.previewIsWasm ? ' (WASM preview)' : ''}
               </span>
-              <span className="pointer-events-none absolute right-3 top-3 rounded bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px]">
+              <span className="pointer-events-none absolute right-3 top-3 rounded-none bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px]">
                 Converted · {item.result!.format.toUpperCase()}
                 {item.result!.previewIsWasm ? ' (WASM preview)' : ''}
               </span>

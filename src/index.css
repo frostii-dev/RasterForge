@@ -27,14 +27,20 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius: 0px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0px;
+  --border-radius: 0px;
   --background: #f4f4f5;
   --foreground: #18181b;
   --card: #ffffff;
@@ -105,6 +111,18 @@
 
   img {
     -webkit-user-drag: none;
+  }
+
+  input,
+  button,
+  select,
+  textarea {
+    border-radius: 0;
+  }
+
+  input[type='color']::-webkit-color-swatch,
+  input[type='color']::-moz-color-swatch {
+    border-radius: 0;
   }
 }
 
@@ -301,7 +319,7 @@
   }
   .subtle-scroll::-webkit-scrollbar-thumb {
     background-color: rgba(161, 161, 170, 0.28);
-    border-radius: 9999px;
+    border-radius: 0;
     border: 2px solid transparent;
     background-clip: content-box;
   }
@@ -309,3 +327,22 @@
     background-color: rgba(161, 161, 170, 0.45);
   }
 }
+
+/* Square-corner theme safety net — catches third-party/injected surfaces (e.g. Sonner) */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+[data-sonner-toaster] {
+  --border-radius: 0px;
+}
+
+/* Policy B: preserve functional circular controls (Switch track/thumb, Slider thumb, CompareModal split handle) */
+.rf-circle,
+.rf-circle::before,
+.rf-circle::after {
+  border-radius: 9999px !important;
+}
+

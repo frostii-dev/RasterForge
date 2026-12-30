@@ -81,7 +81,7 @@ export function FormatsView({ engine, loading, onRefresh, onUseFormat }: Formats
           </Tabs>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="overflow-x-auto rounded-none border border-border bg-card">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs font-medium text-muted-foreground">
@@ -174,7 +174,7 @@ export function FormatsView({ engine, loading, onRefresh, onUseFormat }: Formats
           </table>
         </div>
 
-        <div className="flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-xs text-muted-foreground">
+        <div className="flex items-start gap-3 rounded-none border border-border bg-card p-4 text-xs text-muted-foreground">
           <Info className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
           <div className="space-y-1.5">
             <p className="font-medium text-foreground">

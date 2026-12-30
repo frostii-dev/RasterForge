@@ -63,7 +63,7 @@ export function EngineView({ engine, loading, onRefresh }: EngineViewProps) {
         </div>
 
         {/* Active Engine Details */}
-        <section className="rounded-lg border border-border bg-card divide-y divide-border">
+        <section className="rounded-none border border-border bg-card divide-y divide-border">
           <div className="flex items-center justify-between px-5 py-4 gap-3">
             <div className="flex items-center gap-2.5">
               {engine?.available ? (

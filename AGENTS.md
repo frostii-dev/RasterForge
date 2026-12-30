@@ -167,6 +167,11 @@ npm run clean
 - **Preview modal alignment (`CompareModal.tsx`)**:
   - `DialogContent` uses `h-[min(86dvh,780px)] max-h-[90dvh] flex flex-col gap-4 overflow-hidden` with `shrink-0` header and footer and a `relative flex-1 min-h-0` stage.
   - Both single previews and split-comparison layers sit inside `absolute inset-0 flex items-center justify-center p-2 sm:p-3`, with `img.block.max-h-full.max-w-full.w-auto.h-auto.object-contain` so aspect ratio and centering hold for portrait, landscape, square, and oversized images on every viewport.
+- **Square-corner theme (sharp 90° corners everywhere)**:
+  - **Choke point (`src/index.css`)**: `--radius` and `--radius-xs` through `--radius-4xl` in `@theme inline`, plus `--radius` and `--border-radius` in `:root`, are explicitly set to `0px` (never use `calc(var(--radius) - ...)` formulas). Native form controls (`input`, `button`, `select`, `textarea`), color input swatches, and `.subtle-scroll::-webkit-scrollbar-thumb` are set to `border-radius: 0`.
+  - **Component sweep**: UI primitives and feature components use `rounded-none` explicitly; do not introduce `rounded*` or non-zero `border-radius` on new components without an explicit documented exception.
+  - **Safety net**: A global `*, *::before, *::after { border-radius: 0 !important; }` rule in `src/index.css` catches third-party or injected chrome (e.g. `sonner` toasts, which also get `[data-sonner-toaster] { --border-radius: 0px; }`).
+  - **Policy B circles exception list** (preserved via `.rf-circle { border-radius: 9999px !important; }` with higher specificity than the safety net): `Switch` track & thumb (`src/components/ui/switch.tsx`), `Slider` thumb (`src/components/ui/slider.tsx`), and the `CompareModal` split-slider drag handle (`src/components/CompareModal.tsx`). Bars/tracks (`Progress`, `Slider` track) are square. `public/icon.svg` keeps its rounded app-icon artwork (`rx`).
 - **Accessibility**:
   - Preserve `aria-label`, `aria-current`, `aria-hidden`, focus-visible rings (`focus-visible:ring-2 focus-visible:ring-ring`), keyboard shortcuts (`?`, `Ctrl/Cmd+Enter`, `Ctrl/Cmd+O`, `Ctrl/Cmd+Shift+O`, `Ctrl/Cmd+Shift+D`, `Escape`), and tooltips for icon-only buttons.
 

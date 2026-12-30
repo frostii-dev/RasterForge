@@ -40,7 +40,7 @@ const SheetContent = React.forwardRef<
         </SheetPrimitive.Title>
         <SheetPrimitive.Close
           aria-label="Close settings panel"
-          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer"
+          className="rounded-none p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer"
         >
           <X className="h-4 w-4" />
         </SheetPrimitive.Close>

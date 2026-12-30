@@ -302,7 +302,7 @@ export function ResizePresetSection({
             <button
               type="button"
               onClick={handleResetOriginal}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Reset to original dimensions"
             >
               <RotateCcw className="h-3 w-3" />
@@ -323,7 +323,7 @@ export function ResizePresetSection({
           onClick={handleResetOriginal}
           aria-pressed={!isActive}
           className={cn(
-            'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'rounded-none border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             !isActive
               ? 'border-primary bg-accent text-accent-foreground font-semibold shadow-xs'
               : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -340,7 +340,7 @@ export function ResizePresetSection({
               onClick={() => handleCategoryChange(cat.id)}
               aria-pressed={selected}
               className={cn(
-                'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'rounded-none border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 selected
                   ? 'border-primary bg-accent text-accent-foreground font-semibold shadow-xs'
                   : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -353,7 +353,7 @@ export function ResizePresetSection({
       </div>
 
       {!isActive && (
-        <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-2 rp-fade-in">
+        <div className="rounded-none border border-border/60 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-2 rp-fade-in">
           <Check className="h-3.5 w-3.5 text-primary shrink-0" />
           <span>
             Original image dimensions are preserved. No resizing, cropping, or scaling is applied.
@@ -380,14 +380,14 @@ export function ResizePresetSection({
                   return next;
                 });
               }}
-              className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-2.5 text-left text-xs text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="flex h-9 w-full items-center justify-between gap-2 rounded-none border border-input bg-background px-2.5 text-left text-xs text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <span className="flex items-center gap-1.5 min-w-0">
                 <span className="truncate font-medium">
                   {activePreset?.label ?? 'Choose preset'}
                 </span>
                 {activePreset?.isNonStandard && (
-                  <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                  <span className="shrink-0 rounded-none border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-700 dark:text-amber-300">
                     Non-std
                   </span>
                 )}
@@ -419,7 +419,7 @@ export function ResizePresetSection({
 
             {dropdownOpen && (
               <div
-                className="rounded-md border border-border bg-popover text-popover-foreground shadow-lg overflow-hidden rp-fade-in"
+                className="rounded-none border border-border bg-popover text-popover-foreground shadow-lg overflow-hidden rp-fade-in"
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     e.stopPropagation();
@@ -473,7 +473,7 @@ export function ResizePresetSection({
                                 setSearchQuery('');
                               }}
                               className={cn(
-                                'flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors cursor-pointer',
+                                'flex w-full items-center justify-between gap-2 rounded-none px-2 py-1.5 text-left text-xs transition-colors cursor-pointer',
                                 isSelected
                                   ? 'bg-accent text-accent-foreground'
                                   : 'hover:bg-muted text-foreground'
@@ -483,7 +483,7 @@ export function ResizePresetSection({
                                 <span className="flex items-center gap-1.5 min-w-0">
                                   <span className="truncate font-medium">{preset.label}</span>
                                   {preset.isNonStandard && (
-                                    <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0 text-[9px] font-medium text-amber-700 dark:text-amber-300">
+                                    <span className="shrink-0 rounded-none border border-amber-500/40 bg-amber-500/10 px-1 py-0 text-[9px] font-medium text-amber-700 dark:text-amber-300">
                                       Non-standard
                                     </span>
                                   )}
@@ -528,7 +528,7 @@ export function ResizePresetSection({
                   onClick={() => handleOrientationChange('portrait')}
                   aria-pressed={activeOrientation === 'portrait'}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                    'inline-flex items-center gap-1 rounded-none border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
                     activeOrientation === 'portrait'
                       ? 'border-primary bg-accent text-accent-foreground'
                       : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -542,7 +542,7 @@ export function ResizePresetSection({
                   onClick={() => handleOrientationChange('landscape')}
                   aria-pressed={activeOrientation === 'landscape'}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                    'inline-flex items-center gap-1 rounded-none border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
                     activeOrientation === 'landscape'
                       ? 'border-primary bg-accent text-accent-foreground'
                       : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -588,7 +588,7 @@ export function ResizePresetSection({
                     onClick={() => handleDpiChange(dpi)}
                     aria-pressed={activeDpi === dpi}
                     className={cn(
-                      'rounded border py-1 font-mono text-[10px] font-medium tabular-nums transition-colors cursor-pointer',
+                      'rounded-none border py-1 font-mono text-[10px] font-medium tabular-nums transition-colors cursor-pointer',
                       activeDpi === dpi
                         ? 'border-primary bg-accent text-accent-foreground'
                         : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -624,7 +624,7 @@ export function ResizePresetSection({
 
           {/* Resulting Dimensions Summary */}
           {resolvedActivePreset && (
-            <div className="rounded-md border border-border bg-background/70 px-2.5 py-2 space-y-1 text-[11px]">
+            <div className="rounded-none border border-border bg-background/70 px-2.5 py-2 space-y-1 text-[11px]">
               {activePreset?.unit === 'mm' && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Physical size</span>
@@ -739,7 +739,7 @@ export function ResizePresetSection({
                     })
                   }
                   className={cn(
-                    'rounded border px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors cursor-pointer',
+                    'rounded-none border px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors cursor-pointer',
                     settings.width === px
                       ? 'border-primary bg-accent text-accent-foreground'
                       : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -771,7 +771,7 @@ export function ResizePresetSection({
                   onClick={() => handleFitModeChange(id)}
                   aria-pressed={selected}
                   className={cn(
-                    'inline-flex flex-col items-center justify-center gap-0.5 rounded-md border py-1.5 text-[10px] font-medium transition-colors cursor-pointer',
+                    'inline-flex flex-col items-center justify-center gap-0.5 rounded-none border py-1.5 text-[10px] font-medium transition-colors cursor-pointer',
                     selected
                       ? 'border-primary bg-accent text-accent-foreground'
                       : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -794,7 +794,7 @@ export function ResizePresetSection({
 
       {/* Live preview against sample queued image */}
       {sampleEffect && sampleSourceDims && (
-        <div className="rounded-md border border-border bg-background/50 px-2.5 py-2 space-y-1 text-[11px]">
+        <div className="rounded-none border border-border bg-background/50 px-2.5 py-2 space-y-1 text-[11px]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">Preview output</span>
             <span className="font-mono tabular-nums text-foreground">
@@ -832,7 +832,7 @@ export function ResizePresetSection({
         <div
           role="status"
           className={cn(
-            'rp-fade-in flex items-start gap-2 rounded-md border px-2.5 py-2 text-[11px] leading-snug',
+            'rp-fade-in flex items-start gap-2 rounded-none border px-2.5 py-2 text-[11px] leading-snug',
             exceedsDimension
               ? 'border-destructive/40 bg-destructive/10 text-destructive'
               : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'

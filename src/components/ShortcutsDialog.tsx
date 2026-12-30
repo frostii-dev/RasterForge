@@ -47,7 +47,7 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
                 {item.keys.map((key) => (
                   <kbd
                     key={key}
-                    className="inline-flex min-w-[22px] items-center justify-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground"
+                    className="inline-flex min-w-[22px] items-center justify-center rounded-none border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground"
                   >
                     {key}
                   </kbd>

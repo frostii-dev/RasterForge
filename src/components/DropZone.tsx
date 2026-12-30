@@ -35,7 +35,7 @@ export function DropZone({
     <div className="flex flex-1 items-center justify-center p-4 sm:p-8">
       <div
         className={cn(
-          'flex w-full max-w-2xl flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 sm:px-12 sm:py-16 text-center transition-colors duration-150',
+          'flex w-full max-w-2xl flex-col items-center justify-center rounded-none border border-dashed px-6 py-12 sm:px-12 sm:py-16 text-center transition-colors duration-150',
           isDragActive
             ? 'border-primary bg-accent/60'
             : 'border-input bg-card'
@@ -43,7 +43,7 @@ export function DropZone({
       >
         <div
           className={cn(
-            'mb-5 flex h-12 w-12 items-center justify-center rounded-lg border transition-colors',
+            'mb-5 flex h-12 w-12 items-center justify-center rounded-none border transition-colors',
             isDragActive
               ? 'border-primary/40 bg-primary/10 text-primary'
               : 'border-border bg-muted/60 text-muted-foreground'
@@ -124,7 +124,7 @@ export function DropZone({
         {!engineLoading && !engineAvailable && (
           <div
             role="alert"
-            className="mt-6 w-full rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-left text-xs text-destructive"
+            className="mt-6 w-full rounded-none border border-destructive/30 bg-destructive/10 px-4 py-3 text-left text-xs text-destructive"
           >
             ImageMagick WebAssembly failed to initialize. Check the Engine tab for details or reload the page.
           </div>

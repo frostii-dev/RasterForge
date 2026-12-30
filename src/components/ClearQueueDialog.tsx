@@ -46,7 +46,7 @@ export function ClearQueueDialog({
           <div className="flex items-start gap-3">
             <div
               aria-hidden="true"
-              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-destructive/25 bg-destructive/10 text-destructive"
+              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-destructive/25 bg-destructive/10 text-destructive"
             >
               <AlertTriangle className="h-4 w-4" />
             </div>
